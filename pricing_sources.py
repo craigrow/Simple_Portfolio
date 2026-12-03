@@ -6,6 +6,8 @@ import hashlib
 import json
 import sqlite3
 from functools import lru_cache
+from contextlib import closing, contextmanager
+from dataclasses import replace
 import pandas as pd
 from pricing import Observation, PriceBook
 
@@ -105,34 +107,37 @@ def _cached_book(path_items, generation):
         raise RuntimeError('Pricing inputs changed while reading; retry with a consistent source generation')
     db_path = Path(paths.get('data_dir', Path(paths['price_history']).parent)) / 'prices.sqlite3'
     if db_path.exists():
-        with sqlite3.connect(f'file:{db_path}?mode=ro', uri=True) as db:
+        with closing(sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)) as db:
             if db.execute('SELECT 1 FROM generations WHERE id=?', (generation,)).fetchone():
+                # Release the CSV objects before restoring this generation.
+                observations.clear()
                 observations = [Observation(ticker, date.fromisoformat(day), Decimal(value), source, kind, ref, order)
                                 for ticker, day, value, source, kind, ref, order in db.execute(
                                     'SELECT instrument,effective_date,value,source,kind,reference,sequence FROM observations WHERE generation=?',
                                     (generation,))]
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='receipts'").fetchone():
                 receipts = dict(db.execute('SELECT id,recorded_at FROM receipts'))
-                from dataclasses import replace
-                observations = [replace(o, recorded_at=receipts.get(observation_key(o))) for o in observations]
+                for i, obs in enumerate(observations):
+                    observations[i] = replace(obs, recorded_at=receipts.get(observation_key(obs)))
+                del receipts
     receipt_path = Path(paths.get('price_receipts') or Path(paths.get('data_dir', Path(paths['price_history']).parent)) / 'price_receipts.json')
     received = json.loads(receipt_path.read_text()) if receipt_path.exists() else {}
-    from dataclasses import replace
-    dated = []
-    for obs in observations:
+    for i, obs in enumerate(observations):
         receipt = received.get(obs.instrument + '|' + obs.effective_date.isoformat(), {})
         # CSV float parsing may differ by a few final binary digits.
         matches = receipt.get('value') is not None and abs(Decimal(receipt['value']) - obs.value) <= abs(obs.value) * Decimal('1e-14')
         stamp = receipt.get('received_at') if obs.source == 'api' and matches else None
-        dated.append(replace(obs, received_at=stamp))
-    return PriceBook(dated, modes, sorted(splits), generation)
+        if stamp != obs.received_at:
+            observations[i] = replace(obs, received_at=stamp)
+    return PriceBook(observations, modes, sorted(splits), generation)
 
 
 def persist_generation(paths, book, outcome):
     """Atomic, append-only source snapshot; repeated imports are idempotent."""
     db_path = Path(paths.get('data_dir', Path(paths['price_history']).parent)) / 'prices.sqlite3'
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path, timeout=30) as db:
+    # SQLite's transaction context commits/rolls back, but does not close.
+    with closing(sqlite3.connect(db_path, timeout=30)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS generations (id TEXT PRIMARY KEY, recorded_at TEXT NOT NULL)')
         db.execute('CREATE TABLE IF NOT EXISTS observations (generation TEXT, instrument TEXT, effective_date TEXT, value TEXT, source TEXT, kind TEXT, reference TEXT, sequence INTEGER, PRIMARY KEY(generation,instrument,reference,source))')
         db.execute('CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, recorded_at TEXT NOT NULL)')
@@ -140,10 +145,10 @@ def persist_generation(paths, book, outcome):
         now = datetime.now(timezone.utc).isoformat()
         db.execute('INSERT OR IGNORE INTO generations VALUES (?,?)', (book.generation, now))
         db.executemany('INSERT OR IGNORE INTO receipts VALUES (?,?)',
-                       [(observation_key(o), o.recorded_at or now) for rows in book.observations.values() for o in rows])
-        db.executemany('INSERT OR IGNORE INTO observations VALUES (?,?,?,?,?,?,?,?)', [
+                       ((observation_key(o), o.recorded_at or now) for rows in book.observations.values() for o in rows))
+        db.executemany('INSERT OR IGNORE INTO observations VALUES (?,?,?,?,?,?,?,?)', (
             (book.generation, o.instrument, o.effective_date.isoformat(), str(o.value), o.source, o.kind, o.reference, o.order)
-            for rows in book.observations.values() for o in rows])
+            for rows in book.observations.values() for o in rows))
         if outcome is not None:
             db.execute('INSERT INTO attempts(attempted_at,outcome) VALUES (?,?)', (now, json.dumps(outcome, sort_keys=True)))
 
@@ -160,7 +165,6 @@ def source_fingerprint(paths):
                         'splits': '/nonexistent', 'provisional_prices': '/nonexistent', 'price_kinds': '/nonexistent', 'price_receipts': '/nonexistent'})
 
 
-from contextlib import contextmanager
 import fcntl
 
 
