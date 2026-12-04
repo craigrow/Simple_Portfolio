@@ -393,3 +393,86 @@ def test_pricing_read_failure_closes_database(paths, opened_price_databases):
     with pytest.raises(ValueError, match='positive'):
         pricing_sources.load_book(paths)
     assert_databases_closed(opened_price_databases)
+
+
+def test_audit_publish_preserves_history_and_is_idempotent(paths, tmp_path):
+    from contextlib import closing
+    from pathlib import Path
+    import shutil
+
+    old = pricing_sources.load_book(paths)
+    pricing_sources.persist_generation(paths, old, {'status': 'old'})
+    target = Path(paths['data_dir']) / 'prices.sqlite3'
+    staged_dir = tmp_path / 'staged-audit'
+    staged_dir.mkdir()
+    source = staged_dir / 'prices.sqlite3'
+    shutil.copyfile(target, source)
+    new = PriceBook([obs(30)], generation='next-generation')
+    pricing_sources.persist_generation({**paths, 'data_dir': str(staged_dir)}, new, {'status': 'new'})
+    with closing(sqlite3.connect(source)) as db:
+        expected = {table: db.execute(f'SELECT * FROM {table} ORDER BY 1,2').fetchall()
+                    for table in ('generations', 'observations', 'receipts', 'attempts')}
+    pricing_sources.publish_database(source, target)
+    pricing_sources.publish_database(source, target)
+    with closing(sqlite3.connect(target)) as db:
+        for table, rows in expected.items():
+            assert db.execute(f'SELECT * FROM {table} ORDER BY 1,2').fetchall() == rows
+
+
+def test_audit_publish_failure_rolls_back_and_closes(paths, tmp_path, opened_price_databases):
+    from contextlib import closing
+    from pathlib import Path
+    import shutil
+
+    old = pricing_sources.load_book(paths)
+    pricing_sources.persist_generation(paths, old, {'status': 'old'})
+    target = Path(paths['data_dir']) / 'prices.sqlite3'
+    staged_dir = tmp_path / 'staged-audit'
+    staged_dir.mkdir()
+    source = staged_dir / 'prices.sqlite3'
+    shutil.copyfile(target, source)
+    pricing_sources.persist_generation({**paths, 'data_dir': str(staged_dir)},
+                                      PriceBook([obs(30)], generation='new'), {'status': 'new'})
+    # Force an error after new observations/generations/receipts were inserted.
+    with closing(sqlite3.connect(source)) as db, db:
+        db.execute('DROP TABLE attempts')
+    with pytest.raises(sqlite3.OperationalError, match='attempts'):
+        pricing_sources.publish_database(source, target)
+    assert_databases_closed(opened_price_databases)
+    with closing(sqlite3.connect(target)) as db:
+        assert db.execute('SELECT id FROM generations').fetchall() == [(old.generation,)]
+        assert db.execute("SELECT COUNT(*) FROM observations WHERE generation='new'").fetchone()[0] == 0
+        assert db.execute('SELECT COUNT(*) FROM attempts').fetchone()[0] == 1
+
+
+@pytest.mark.parametrize('derived_failure', [False, True])
+def test_refresh_publishes_audit_without_a_full_disk_copy(paths, monkeypatch, derived_failure):
+    from contextlib import closing
+    from pathlib import Path
+    import errno
+    import shutil
+
+    old = pricing_sources.load_book(paths)
+    pricing_sources.persist_generation(paths, old, {'status': 'old'})
+    target = Path(paths['data_dir']) / 'prices.sqlite3'
+    original_copy = shutil.copyfile
+
+    def limited_disk_copy(source, destination, *args, **kwargs):
+        # Reproduce the actual disk: enough space for new rows, but not a
+        # second complete audit database during publish (staging is elsewhere).
+        if Path(source).name == 'prices.sqlite3' and Path(destination).parent == target.parent:
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        return original_copy(source, destination, *args, **kwargs)
+
+    def refresh(staged):
+        pricing_sources.persist_generation(staged, PriceBook([obs(30)], generation='new'), {'status': 'new'})
+        return {'status': 'error' if derived_failure else 'ok',
+                'observations_committed': True, 'message': 'derived failure' if derived_failure else ''}
+
+    monkeypatch.setattr(shutil, 'copyfile', limited_disk_copy)
+    monkeypatch.setattr(engine, '_refresh_data_staged', refresh)
+    result = engine.refresh_data(paths)
+    assert result['status'] == ('error' if derived_failure else 'ok')
+    with closing(sqlite3.connect(target)) as db:
+        assert set(db.execute('SELECT id FROM generations')) == {(old.generation,), ('new',)}
+        assert db.execute('SELECT COUNT(*) FROM attempts').fetchone()[0] == 2
