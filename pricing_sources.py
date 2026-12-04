@@ -132,16 +132,48 @@ def _cached_book(path_items, generation):
     return PriceBook(observations, modes, sorted(splits), generation)
 
 
+def _initialize_database(db):
+    db.execute('CREATE TABLE IF NOT EXISTS generations (id TEXT PRIMARY KEY, recorded_at TEXT NOT NULL)')
+    db.execute('CREATE TABLE IF NOT EXISTS observations (generation TEXT, instrument TEXT, effective_date TEXT, value TEXT, source TEXT, kind TEXT, reference TEXT, sequence INTEGER, PRIMARY KEY(generation,instrument,reference,source))')
+    db.execute('CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, recorded_at TEXT NOT NULL)')
+    db.execute('CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY, attempted_at TEXT, outcome TEXT)')
+
+
+def publish_database(source, target):
+    """Publish staged append-only records without copying the entire audit file.
+
+    The caller holds the portfolio's exclusive data lock from staging through
+    publication, so existing rows (including attempt IDs) are immutable and the
+    staged database extends the destination. SQLite streams the new rows and
+    commits them together; an error leaves the previous audit records intact.
+    """
+    with closing(sqlite3.connect(target, timeout=30)) as db:
+        db.execute('ATTACH DATABASE ? AS staged_audit', (str(source),))
+        with db:
+            _initialize_database(db)
+            # Insert observations before their generation IDs, so only newly
+            # staged generations are visited rather than rewriting old history.
+            db.execute('''INSERT INTO main.observations
+                SELECT o.* FROM staged_audit.observations AS o
+                WHERE o.generation IN (
+                    SELECT id FROM staged_audit.generations
+                    EXCEPT SELECT id FROM main.generations)''')
+            db.execute('''INSERT OR IGNORE INTO main.generations
+                SELECT * FROM staged_audit.generations''')
+            db.execute('''INSERT OR IGNORE INTO main.receipts
+                SELECT * FROM staged_audit.receipts''')
+            db.execute('''INSERT OR IGNORE INTO main.attempts
+                SELECT * FROM staged_audit.attempts''')
+    _cached_book.cache_clear()
+
+
 def persist_generation(paths, book, outcome):
     """Atomic, append-only source snapshot; repeated imports are idempotent."""
     db_path = Path(paths.get('data_dir', Path(paths['price_history']).parent)) / 'prices.sqlite3'
     db_path.parent.mkdir(parents=True, exist_ok=True)
     # SQLite's transaction context commits/rolls back, but does not close.
     with closing(sqlite3.connect(db_path, timeout=30)) as db, db:
-        db.execute('CREATE TABLE IF NOT EXISTS generations (id TEXT PRIMARY KEY, recorded_at TEXT NOT NULL)')
-        db.execute('CREATE TABLE IF NOT EXISTS observations (generation TEXT, instrument TEXT, effective_date TEXT, value TEXT, source TEXT, kind TEXT, reference TEXT, sequence INTEGER, PRIMARY KEY(generation,instrument,reference,source))')
-        db.execute('CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, recorded_at TEXT NOT NULL)')
-        db.execute('CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY, attempted_at TEXT, outcome TEXT)')
+        _initialize_database(db)
         now = datetime.now(timezone.utc).isoformat()
         db.execute('INSERT OR IGNORE INTO generations VALUES (?,?)', (book.generation, now))
         db.executemany('INSERT OR IGNORE INTO receipts VALUES (?,?)',
