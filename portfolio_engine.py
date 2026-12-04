@@ -1795,6 +1795,9 @@ def _refresh_data_locked(paths, force=False):
             for name in os.listdir(staging):
                 source = os.path.join(staging, name)
                 if os.path.isfile(source) and name != ".pricing.lock":
+                    if name == "prices.sqlite3":
+                        pricing_sources.publish_database(source, os.path.join(data_dir, name))
+                        continue
                     # Copy to the destination filesystem before atomic replace.
                     fd, target = tempfile.mkstemp(dir=data_dir)
                     os.close(fd)
@@ -1813,7 +1816,8 @@ def _refresh_data_locked(paths, force=False):
                     shutil.copyfile(staged[key], target)
                     os.replace(target, paths[key])
             if result.get("observations_committed") and os.path.exists(os.path.join(staging, "prices.sqlite3")):
-                shutil.copyfile(os.path.join(staging, "prices.sqlite3"), os.path.join(data_dir, "prices.sqlite3"))
+                pricing_sources.publish_database(os.path.join(staging, "prices.sqlite3"),
+                                                 os.path.join(data_dir, "prices.sqlite3"))
             result = dict(result)
             result["using_cached_data"] = os.path.exists(paths["price_history"])
             result["last_updated"] = get_last_updated(paths)
