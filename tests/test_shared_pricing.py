@@ -334,3 +334,62 @@ def test_receipt_survives_csv_float_roundtrip_but_not_changed_price(paths):
     prices['XYZ'] = 245
     prices.to_csv(paths['price_history'])
     assert pricing_sources.load_book(paths).resolve('XYZ', '2025-01-20').received_at is None
+
+
+@pytest.fixture
+def opened_price_databases(monkeypatch):
+    """Keep handles alive so GC cannot hide a missing close()."""
+    connect = sqlite3.connect
+    connections = []
+
+    def tracked_connect(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        connections.append(db)
+        return db
+
+    monkeypatch.setattr(pricing_sources.sqlite3, 'connect', tracked_connect)
+    yield connections
+    for db in connections:
+        db.close()
+    pricing_sources._cached_book.cache_clear()
+
+
+def assert_databases_closed(connections):
+    assert connections
+    for db in connections:
+        with pytest.raises(sqlite3.ProgrammingError, match='closed database'):
+            db.execute('SELECT 1')
+
+
+def test_pricing_closes_database_after_read_and_write(paths, opened_price_databases):
+    book = pricing_sources.load_book(paths)
+    pricing_sources.persist_generation(paths, book, {'status': 'ok'})
+    restored = pricing_sources.load_book(paths)
+    assert restored.resolve('XYZ', '2025-01-02').value == Decimal(20)
+    assert restored.resolve('XYZ', '2025-01-02').recorded_at is not None
+    assert len(opened_price_databases) == 2
+    assert_databases_closed(opened_price_databases)
+
+
+def test_pricing_write_failure_rolls_back_and_closes(paths, opened_price_databases):
+    book = pricing_sources.load_book(paths)
+    # Failure after observation insertion must roll back the entire generation.
+    with pytest.raises(TypeError):
+        pricing_sources.persist_generation(paths, book, {'invalid': object()})
+    assert_databases_closed(opened_price_databases)
+    from contextlib import closing
+    with closing(sqlite3.connect(paths['data_dir'] + '/prices.sqlite3')) as db:
+        assert db.execute('SELECT COUNT(*) FROM generations').fetchone()[0] == 0
+        assert db.execute('SELECT COUNT(*) FROM observations').fetchone()[0] == 0
+        assert db.execute('SELECT COUNT(*) FROM receipts').fetchone()[0] == 0
+
+
+def test_pricing_read_failure_closes_database(paths, opened_price_databases):
+    book = pricing_sources.load_book(paths)
+    pricing_sources.persist_generation(paths, book, {'status': 'ok'})
+    from contextlib import closing
+    with closing(sqlite3.connect(paths['data_dir'] + '/prices.sqlite3')) as db, db:
+        db.execute("UPDATE observations SET value='-1'")
+    with pytest.raises(ValueError, match='positive'):
+        pricing_sources.load_book(paths)
+    assert_databases_closed(opened_price_databases)
