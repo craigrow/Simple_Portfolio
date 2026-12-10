@@ -508,12 +508,44 @@ document.querySelectorAll("table.auto-sort").forEach(function(table) {
     });
 });
 
-function refreshData(refreshAll) {
+async function refreshRequest(url, options) {
+    var response;
+    try {
+        response = await fetch(url, Object.assign({cache: "no-store"}, options));
+    } catch (error) {
+        throw new Error("Cannot reach the server. Showing previous data; reload to try again.");
+    }
+    var contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+        throw new Error("Server temporarily unavailable (HTTP " + response.status +
+            "). Showing previous data; reload to try again.");
+    }
+    var data;
+    try { data = await response.json(); }
+    catch (error) { throw new Error("Invalid server response. Showing previous data; reload to try again."); }
+    if (!response.ok) throw new Error(data.message || "Server error (HTTP " + response.status + ")");
+    return data;
+}
+
+async function waitForRefresh() {
+    var data = await refreshRequest("/refresh/start", {method: "POST"});
+    var jobId = data.job_id;
+    // Bound polling without starting duplicate work when a provider is slow.
+    var deadline = Date.now() + 10 * 60 * 1000;
+    while (data.status === "running") {
+        if (Date.now() >= deadline) {
+            throw new Error("Refresh is still running. Showing previous data; reload later.");
+        }
+        await new Promise(function(resolve) { setTimeout(resolve, 1500); });
+        data = await refreshRequest("/refresh/status/" + encodeURIComponent(jobId));
+    }
+    return data;
+}
+
+function refreshData() {
     var status = document.getElementById("refresh-status");
     status.textContent = "Refreshing…";
-    var refreshUrl = refreshAll ? "/refresh?all=1" : "/refresh?portfolio={{ portfolio_id }}";
-    fetch(refreshUrl)
-        .then(function(r) { return r.json(); })
+    waitForRefresh()
         .then(function(data) {
             var results = data.results || {};
             var warnings = Object.keys(results).filter(function(pid) {
@@ -534,7 +566,7 @@ function refreshData(refreshAll) {
             else if (data.status === "incomplete") { status.textContent = "Refresh incomplete: " + (data.message || (data.failed_tickers||[]).join(", ")); }
             else { status.textContent = "Refresh failed: " + data.message; }
         })
-        .catch(function(e) { status.textContent = "Refresh failed: " + e; });
+        .catch(function(e) { status.textContent = "Refresh failed: " + e.message; });
 }
 
 (function() {
@@ -552,7 +584,7 @@ function refreshData(refreshAll) {
         return;
     }
     document.getElementById("refresh-status").textContent = "Fetching latest prices…";
-    refreshData(true);
+    refreshData();
 })();
 </script>
 </body>

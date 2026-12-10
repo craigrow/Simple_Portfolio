@@ -329,7 +329,7 @@ class TestStaleDataBanner:
             resp = client.get("/?portfolio=test_portfolio")
         assert b"var autoRefresh = true" in resp.data
         assert b"Fetching latest prices" in resp.data
-        assert b"/refresh?all=1" in resp.data
+        assert b"/refresh/start" in resp.data
 
     def test_auto_refresh_script_disabled_when_fresh(self, client):
         with patch.object(portfolio_engine, "should_auto_refresh", return_value=False):
@@ -540,3 +540,40 @@ def test_failed_refresh_warning_survives_page_reload(client, tmp_path):
     response = client.get("/?portfolio=test_portfolio&auto_refreshed=1")
     assert response.status_code == 200
     assert b"XYZ unavailable. Retained previous data." in response.data
+
+
+def test_background_refresh_returns_before_provider_and_deduplicates(client):
+    from threading import Event
+    entered, release = Event(), Event()
+
+    def slow_refresh(paths):
+        entered.set()
+        assert release.wait(5)
+        return {"status": "ok"}
+
+    with patch.object(portfolio_engine, "refresh_data", side_effect=slow_refresh) as refresh:
+        try:
+            first = client.post("/refresh/start")
+            assert first.status_code == 202
+            job_id = first.json["job_id"]
+            assert entered.wait(2)
+            assert client.get("/refresh/status/" + job_id).status_code == 202
+            assert client.post("/refresh/start").json["job_id"] == job_id
+            # Normal HTTP requests can continue while the provider is blocked.
+            assert client.get("/refresh/status/missing").status_code == 404
+        finally:
+            release.set()
+            app_module._refresh_jobs[job_id].result(timeout=5)
+        result = client.get("/refresh/status/" + job_id)
+        assert result.json["status"] == "ok"
+        assert refresh.call_count == 1
+
+
+def test_background_refresh_reports_provider_failure(client):
+    with patch.object(portfolio_engine, "refresh_data", side_effect=RuntimeError("provider down")):
+        job_id = client.post("/refresh/start").json["job_id"]
+        app_module._refresh_jobs[job_id].result(timeout=5)
+    response = client.get("/refresh/status/" + job_id)
+    assert response.is_json
+    assert response.json["status"] == "error"
+    assert "provider down" in response.json["results"]["test_portfolio"]["message"]

@@ -1,5 +1,8 @@
 from flask import Flask, render_template, request, jsonify, g
 import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
+from uuid import uuid4
 import pandas as pd
 import portfolio_engine
 
@@ -333,6 +336,45 @@ def stats():
         stats=stats_result,
         stats_error=stats_error,
     )
+
+
+# One worker keeps refresh writes serialized; HTTP requests only start/poll work.
+# The deployment explicitly uses one Gunicorn worker so job state is shared.
+_refresh_executor = ThreadPoolExecutor(max_workers=1)
+_refresh_lock = Lock()
+_refresh_jobs = {}
+
+
+@app.post("/refresh/start")
+def start_refresh():
+    with _refresh_lock:
+        for job_id, future in _refresh_jobs.items():
+            if not future.done():
+                return jsonify(status="running", job_id=job_id), 202
+        portfolios = portfolio_engine.list_portfolios()
+        job_id = uuid4().hex
+        # Retain recent completed results for clients still polling.
+        while len(_refresh_jobs) >= 32:
+            del _refresh_jobs[next(iter(_refresh_jobs))]
+        _refresh_jobs[job_id] = _refresh_executor.submit(
+            _refresh_all_portfolios, portfolios)
+    return jsonify(status="running", job_id=job_id), 202
+
+
+@app.get("/refresh/status/<job_id>")
+def refresh_status(job_id):
+    with _refresh_lock:
+        future = _refresh_jobs.get(job_id)
+    if future is None:
+        return jsonify(status="error", message=(
+            "Refresh interrupted by a server restart or expired. Reload to try again.")), 404
+    if not future.done():
+        return jsonify(status="running", job_id=job_id), 202
+    try:
+        return jsonify(future.result())
+    except Exception:
+        app.logger.exception("Background portfolio refresh failed")
+        return jsonify(status="error", message="Unable to refresh prices. Reload to try again."), 500
 
 
 @app.route("/refresh")
