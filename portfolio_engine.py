@@ -1774,7 +1774,13 @@ def _refresh_data_locked(paths, force=False):
     source_version = pricing_sources.source_fingerprint(paths)
     os.makedirs(data_dir, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="portfolio-refresh-") as staging:
-        shutil.copytree(data_dir, staging, dirs_exist_ok=True)
+        shutil.copytree(data_dir, staging, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("prices.sqlite3", "prices.sqlite3-*"))
+        pricing_sources.stage_database(
+            os.path.join(data_dir, "prices.sqlite3"),
+            os.path.join(staging, "prices.sqlite3"),
+            pricing_sources.fingerprint(paths),
+        )
         staged = {
             key: (os.path.join(staging, os.path.relpath(value, data_dir))
                   if os.path.commonpath([os.path.abspath(value), os.path.abspath(data_dir)])

@@ -139,6 +139,32 @@ def _initialize_database(db):
     db.execute('CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY, attempted_at TEXT, outcome TEXT)')
 
 
+def stage_database(source, target, generation):
+    """Copy only the active snapshot into refresh scratch storage.
+
+    The permanent database retains every generation. Refresh only needs the
+    current snapshot, first-seen receipts, and the last attempt ID (to allocate
+    new IDs without colliding during append-only publication). Stream through
+    SQLite rather than copying the growing historical database file.
+    The caller must hold the portfolio's exclusive data lock.
+    """
+    if not Path(source).exists():
+        return
+    with closing(sqlite3.connect(target, timeout=30)) as db:
+        db.execute('PRAGMA cache_size=-2048')
+        db.execute('ATTACH DATABASE ? AS previous_audit',
+                   (Path(source).resolve().as_uri() + '?mode=ro',))
+        with db:
+            _initialize_database(db)
+            db.execute("""INSERT INTO generations
+                SELECT * FROM previous_audit.generations WHERE id=?""", (generation,))
+            db.execute("""INSERT INTO observations
+                SELECT * FROM previous_audit.observations WHERE generation=?""", (generation,))
+            db.execute('INSERT INTO receipts SELECT * FROM previous_audit.receipts')
+            db.execute("""INSERT INTO attempts
+                SELECT * FROM previous_audit.attempts ORDER BY id DESC LIMIT 1""")
+
+
 def publish_database(source, target):
     """Publish staged append-only records without copying the entire audit file.
 

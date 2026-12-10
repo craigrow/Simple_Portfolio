@@ -460,7 +460,7 @@ def test_refresh_publishes_audit_without_a_full_disk_copy(paths, monkeypatch, de
     def limited_disk_copy(source, destination, *args, **kwargs):
         # Reproduce the actual disk: enough space for new rows, but not a
         # second complete audit database during publish (staging is elsewhere).
-        if Path(source).name == 'prices.sqlite3' and Path(destination).parent == target.parent:
+        if Path(source).name == 'prices.sqlite3':
             raise OSError(errno.ENOSPC, 'No space left on device')
         return original_copy(source, destination, *args, **kwargs)
 
@@ -476,3 +476,51 @@ def test_refresh_publishes_audit_without_a_full_disk_copy(paths, monkeypatch, de
     with closing(sqlite3.connect(target)) as db:
         assert set(db.execute('SELECT id FROM generations')) == {(old.generation,), ('new',)}
         assert db.execute('SELECT COUNT(*) FROM attempts').fetchone()[0] == 2
+
+
+def test_stage_audit_excludes_old_snapshots_and_preserves_history(paths, tmp_path):
+    from contextlib import closing
+    from pathlib import Path
+
+    old = PriceBook([obs(15)], generation='historical')
+    pricing_sources.persist_generation(paths, old, {'status': 'old'})
+    current = pricing_sources.load_book(paths)
+    pricing_sources.persist_generation(paths, current, {'status': 'current'})
+    target = Path(paths['data_dir']) / 'prices.sqlite3'
+    stage = tmp_path / 'compact-stage'
+    stage.mkdir()
+    source = stage / 'prices.sqlite3'
+    with closing(sqlite3.connect(target)) as db:
+        before = {table: db.execute(f'SELECT * FROM {table} ORDER BY 1,2').fetchall()
+                  for table in ('generations', 'observations', 'receipts', 'attempts')}
+    pricing_sources.stage_database(target, source, current.generation)
+    with closing(sqlite3.connect(source)) as db:
+        assert db.execute('SELECT id FROM generations').fetchall() == [(current.generation,)]
+        assert db.execute('SELECT DISTINCT generation FROM observations').fetchall() == [(current.generation,)]
+        assert db.execute('SELECT id FROM attempts').fetchall() == [(2,)]
+        assert db.execute('SELECT * FROM receipts ORDER BY 1,2').fetchall() == before['receipts']
+    next_book = PriceBook([obs(30)], generation='next')
+    pricing_sources.persist_generation({**paths, 'data_dir': str(stage)}, next_book, {'status': 'new'})
+    pricing_sources.publish_database(source, target)
+    pricing_sources.publish_database(source, target)
+    with closing(sqlite3.connect(target)) as db:
+        for table, rows in before.items():
+            assert set(rows).issubset(set(db.execute(f'SELECT * FROM {table}')))
+        assert db.execute('SELECT id FROM attempts ORDER BY id').fetchall() == [(1,), (2,), (3,)]
+        assert db.execute('SELECT COUNT(*) FROM generations').fetchone()[0] == 3
+
+
+def test_stage_audit_handles_missing_generation_and_first_refresh(paths, tmp_path):
+    from contextlib import closing
+    from pathlib import Path
+
+    target = Path(paths['data_dir']) / 'prices.sqlite3'
+    source = tmp_path / 'stage.sqlite3'
+    pricing_sources.stage_database(target, source, 'missing')
+    assert not source.exists()
+    pricing_sources.persist_generation(paths, pricing_sources.load_book(paths), {'status': 'old'})
+    pricing_sources.stage_database(target, source, 'changed-inputs')
+    with closing(sqlite3.connect(source)) as db:
+        assert db.execute('SELECT COUNT(*) FROM observations').fetchone()[0] == 0
+        assert db.execute('SELECT COUNT(*) FROM receipts').fetchone()[0] > 0
+        assert db.execute('SELECT id FROM attempts').fetchall() == [(1,)]
