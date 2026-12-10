@@ -1765,7 +1765,12 @@ def get_cached_accounting_snapshot(paths):
 
 def refresh_data(paths, force=False):
     with pricing_sources.data_lock(paths, exclusive=True):
-        return _refresh_data_locked(paths, force)
+        # A page's cached full history otherwise overlaps with the staged copy.
+        pricing_sources.clear_book_cache()
+        try:
+            return _refresh_data_locked(paths, force)
+        finally:
+            pricing_sources.clear_book_cache()
 
 
 def _refresh_data_locked(paths, force=False):

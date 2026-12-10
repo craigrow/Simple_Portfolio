@@ -524,3 +524,28 @@ def test_stage_audit_handles_missing_generation_and_first_refresh(paths, tmp_pat
         assert db.execute('SELECT COUNT(*) FROM observations').fetchone()[0] == 0
         assert db.execute('SELECT COUNT(*) FROM receipts').fetchone()[0] > 0
         assert db.execute('SELECT id FROM attempts').fetchall() == [(1,)]
+
+
+@pytest.mark.parametrize('fails', [False, True])
+def test_refresh_releases_cached_books_before_and_after_work(paths, monkeypatch, fails):
+    import weakref
+    import gc
+
+    cached = weakref.ref(pricing_sources.load_book(paths))
+    assert cached() is not None
+
+    def refresh(staged_paths, force):
+        gc.collect()
+        assert cached() is None
+        pricing_sources.load_book(staged_paths)
+        if fails:
+            raise RuntimeError('refresh failed')
+        return {'status': 'ok'}
+
+    monkeypatch.setattr(engine, '_refresh_data_locked', refresh)
+    if fails:
+        with pytest.raises(RuntimeError, match='refresh failed'):
+            engine.refresh_data(paths)
+    else:
+        assert engine.refresh_data(paths)['status'] == 'ok'
+    assert pricing_sources._cached_book.cache_info().currsize == 0

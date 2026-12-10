@@ -57,7 +57,7 @@ def load_book(paths):
 
 # Each entry contains a portfolio's full history. Bound retained generations so
 # refresh copies and portfolio switching fit the 512 MiB service allocation.
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=1)
 def _cached_book(path_items, generation):
     paths = dict(path_items)
     modes = instrument_modes(paths)
@@ -130,6 +130,11 @@ def _cached_book(path_items, generation):
         if stamp != obs.received_at:
             observations[i] = replace(obs, received_at=stamp)
     return PriceBook(observations, modes, sorted(splits), generation)
+
+
+def clear_book_cache():
+    """Release cached histories between refreshes, including failed staging work."""
+    _cached_book.cache_clear()
 
 
 def _initialize_database(db):
