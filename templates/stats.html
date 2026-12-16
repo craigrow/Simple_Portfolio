@@ -105,7 +105,7 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
                 {% if stats.daily_win_percentage is not none %}{{ "{:.1f}%".format(stats.daily_win_percentage * 100) }}{% else %}--{% endif %}
             </div>
             <div class="card-sub">{{ stats.counts.daily_wins }} wins, {{ stats.counts.daily_losses }} losses, {{ stats.counts.daily_ties }} ties</div>
-            <div class="card-sub">Previous-close daily change, excluding dividends.</div>
+            <div class="card-sub">{{ stats.daily_method|default('Previous-close daily change, excluding dividends.') }}</div>
         </div>
     </div>
     {% else %}
