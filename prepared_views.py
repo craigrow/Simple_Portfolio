@@ -21,27 +21,41 @@ def context(state,requested,now=None):
 def comparisons(p):
     """Compare compatible current/prior-session quotes on one share basis."""
     s=p['snapshot']; holdings=s['actual']['holdings']
-    tickers={h['ticker'] for h in holdings}|set(runtime.BENCHMARKS)
-    quotes=[p['quotes'][t] for t in tickers]
-    if any(p['modes'].get(t)=='static' for t in tickers):return None,([],[],[],[])
+    quotes=[p['quotes'][t] for t in runtime.BENCHMARKS]
     if len({q['date'] for q in quotes})!=1 or any('prior_close' not in q for q in quotes):return None,([],[],[],[])
     day=quotes[0]['date']
     if len({q.get('prior_date') for q in quotes})!=1 or day<=p['as_of']:return None,([],[],[],[])
-    changes={}; movers=[]
+    prior_day=quotes[0].get('prior_date')
+    if not prior_day or prior_day>=day:return None,([],[],[],[])
+    changes={}; movers=[]; prior_values={}; carried=[]; static=[]
     for h in holdings:
-        q=p['quotes'][h['ticker']]
-        previous=float(q['prior_close'])*float(h['shares'])
+        ticker=h['ticker'];q=p['quotes'][ticker]
+        if p['modes'].get(ticker)=='static':
+            previous=h['current_value'];static.append(ticker)
+        elif q['date']==prior_day:
+            # This quote is already the previous session's close. Its own
+            # prior_close is an earlier session and must not be used here.
+            previous=h['current_value'];carried.append(ticker)
+        elif q['date']==day and q.get('prior_date')==prior_day and 'prior_close' in q:
+            previous=float(q['prior_close'])*float(h['shares'])
+        else:
+            return None,([],[],[],[])
+        prior_values[ticker]=previous
         change=h['current_value']-previous
-        movers.append(dict(TICKER=h['ticker'],CHANGE=round(change,2),PCT=round(change/previous*100,2) if previous else 0))
+        movers.append(dict(TICKER=ticker,CHANGE=round(change,2),PCT=round(change/previous*100,2) if previous else 0))
     for key,account in [('portfolio',s['actual'])]+[(t.lower(),s['portfolio_benchmarks'][t]) for t in runtime.BENCHMARKS]:
         flows=account['cash_events'] if key=='portfolio' else account['events']
         paid=sum(e['amount'] for e in flows if e['type']=='DIVIDEND' and e['date']==day)
-        if key=='portfolio':previous=sum(float(p['quotes'][h['ticker']]['prior_close'])*float(h['shares']) for h in holdings)+account['cash']-paid
+        if key=='portfolio':previous=sum(prior_values.values())+account['cash']-paid
         else:previous=float(p['quotes'][key.upper()]['prior_close'])*float(account['shares'])+account['cash']-paid
         change=account['total_value']-previous
         changes[key+'_change']=round(change,2)
         changes[key+'_pct']=round(change/previous*100,2) if previous else 0
     changes.update(vs_voo=round(changes['portfolio_change']-changes['voo_change'],2),vs_qqq=round(changes['portfolio_change']-changes['qqq_change'],2))
+    notes=[]
+    if carried:notes.append('Previous close retained; awaiting current quote: '+', '.join(sorted(carried))+'.')
+    if static:notes.append('Static valuations held unchanged: '+', '.join(sorted(static))+'.')
+    changes['note']=' '.join(notes)
     gains=sorted((m for m in movers if m['CHANGE']>0),key=lambda m:m['CHANGE'],reverse=True)[:5]
     losses=sorted((m for m in movers if m['CHANGE']<0),key=lambda m:m['CHANGE'])[:5]
     return changes,(gains,losses,sorted(gains,key=lambda m:m['PCT'],reverse=True),sorted(losses,key=lambda m:m['PCT']))

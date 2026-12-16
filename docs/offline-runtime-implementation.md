@@ -16,7 +16,7 @@ The existing data path remains the default until a reviewed baseline is availabl
 
 ## Validation
 
-Full Python suite: **347 passed**. JavaScript suite: **5 passed**. `git diff --check` passes.
+Full Python suite: **353 passed**. JavaScript suite: **5 passed**. `git diff --check` passes.
 
 Local browser UAT on an isolated synthetic dataset showed `XYZ split 4 for 1 on December 16, 2026`, 40 shares after an original 10-share position, unchanged $1,000 value and cost basis, and 0.00% daily change. The dashboard, chart, holdings and stats rendered through the prepared-data path. The preview server was stopped after verification.
 
@@ -55,3 +55,9 @@ Set `PORTFOLIO_DATA_DIR=/data/prepared` only after publishing the matching relea
 Before cutover: use the completed local comparisons and UAT, verify the backup manifest against the current remote files, replace the obsolete audit files, and publish the prepared dataset. Request the required staging-deployment approval before merging/deploying. Do not expand the disk or perform historical reconciliation on Render.
 
 The [staging cutover runbook](staging-prepared-data-cutover.md) records the ordered local preparation, publication, maintenance-window and recovery steps.
+
+## UAT correction: daily change with uneven quote timing
+
+A live Foolish refresh exposed a production case the original comparison rule rejected: PRYMY still had the previous session’s close while the other holdings had current-session quotes. The shared view now anchors the comparison to matching benchmark sessions, uses current/prior-close pairs for current holdings, and holds a previous-session closing quote unchanged with an explicit pending-quote note. It never substitutes that stale quote’s own older prior close. Static valuations remain constant and are identified. Older or incompatible sessions produce a visible unavailable card instead of removing Today’s Change or inventing a return.
+
+Regression coverage includes pending quotes, splits while a quote is pending, static holdings, missing baselines and misaligned sessions. No data patch or ticker-specific exception is used. Browser verification against the isolated live-data UAT server showed the restored card and the explicit PRYMY pending-quote note. The server remains running for user UAT; staging has not been deployed.

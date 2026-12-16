@@ -8,7 +8,7 @@
 
 Work is isolated on `feature/offline-data-runtime`, based on staging `6dc7e9f`. The feature includes current-session split checks and persistent 72-hour reminders, plus an opt-in prepared-data reader, offline builder/publisher, atomic runtime quote/event state, and explicit payment-date dividend accounting. The existing path remains the default pending data reconciliation and migration. No feature code has been merged or deployed.
 
-Validation: 347 Python tests and 5 JavaScript tests pass. Local browser UAT confirms split-adjusted units, unchanged value and cost basis, a correct 0.00% daily comparison, and the exact reminder. See [the implementation record](docs/offline-runtime-implementation.md) for concrete interfaces, coverage and limits.
+Validation: 353 Python tests and 5 JavaScript tests pass. Local browser UAT confirms split-adjusted units, unchanged value and cost basis, a correct 0.00% daily comparison, and the exact reminder. Live-data UAT also confirms the daily-change card with a delayed holding quote. See [the implementation record](docs/offline-runtime-implementation.md) for concrete interfaces, coverage and limits.
 
 The user has now requested dividend-history reconciliation before migration. A verified read-only staging export now supplies the source data. The user clarified that published dividend payments are authoritative: no brokerage-statement confirmation or withholding reconciliation is required. The local candidate uses published amounts restored to ex-date share units and assumes payment on each published payment date. Future payments stay scheduled until that date. See the implementation record for the completed local validation and staging cutover procedure. No daily offline job is required.
 
@@ -294,3 +294,7 @@ The agreed direction is a light app that fetches latest prices, processes new sp
 Remaining implementation choices are the simple private data-publishing mechanism, evidence backup/retention location, runtime event-check interval, and a source that supplies usable split ratios and dividend payment information. Measure storage and performance budgets rather than adding infrastructure preemptively. These choices do not reopen the agreed responsibility boundary.
 
 The first implementation should prove the runtime split invariants and reminder behavior against the reproduced failures, alongside paid-dividend processing. A comprehensive historical audit can wait until the next transaction update or an explicit request. Before migrating to the new bundle format, verify that a reproducible offline build preserves the current approved data and accounting model. No code change or deployment is performed by documenting this design.
+
+### Daily-change quote coverage clarification
+
+The Today’s Change card remains visible in prepared mode. Current-session quote/prior-close pairs must refer to the common benchmark sessions. A holding whose latest quote is that previous session’s close is carried unchanged for today’s comparison, with a pending-quote note; its older prior-close field is not used. Static valuations are held unchanged and identified. Quotes older than the comparison baseline or incompatible session pairs produce an unavailable state. Split-adjusted quantities and price bases remain consistent under these rules.

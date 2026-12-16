@@ -51,3 +51,55 @@ def test_prepared_decision_display_avoids_date_format_inference(ready,monkeypatc
     monkeypatch.setattr(ready.portfolio_engine.pd,'to_datetime',forbidden)
     assert ready.portfolio_engine.compute_irr(100,110,'2025-01-01','2026-01-01')==10
     assert ready.app.test_client().get('/').status_code==200
+
+
+@pytest.mark.parametrize('split_today',[False,True])
+def test_daily_change_carries_previous_close_without_using_an_older_session(ready,split_today):
+    def fetch(t,s,n):
+        r=response(t,s,n,price=102)
+        r['quote']['prior_close']='100'
+        if t=='XYZ':
+            if split_today:r['events']=[split()]
+            r['quote'].update(value='100',date='2026-01-05',basis_date='2026-01-05',prior_date='2026-01-02',prior_close='80')
+        return r
+    runtime.refresh(fetch,NOW)
+    comparison,_=prepared_views.comparisons(runtime.read()['portfolios']['fixture'])
+    assert comparison['portfolio_change']==0
+    assert comparison['voo_change']==20
+    assert 'awaiting current quote: XYZ' in comparison['note']
+    html=ready.app.test_client().get('/').text
+    assert "Today's Change" in html
+    assert 'Previous close retained' in html
+
+
+def test_daily_change_keeps_static_assets_constant(ready):
+    from copy import deepcopy
+    state=deepcopy(runtime.read());state['portfolios']['fixture']['modes']['XYZ']='static';runtime.save(state)
+    def fetch(t,s,n):
+        assert t!='XYZ'
+        r=response(t,s,n,price=102);r['quote']['prior_close']='100';return r
+    runtime.refresh(fetch,NOW)
+    comparison,_=prepared_views.comparisons(runtime.read()['portfolios']['fixture'])
+    assert comparison['portfolio_change']==0
+    assert comparison['voo_change']==20
+    assert 'Static valuations held unchanged: XYZ' in comparison['note']
+
+
+def test_daily_change_card_remains_visible_without_comparable_prices(ready):
+    html=ready.app.test_client().get('/').text
+    assert "Today's Change" in html
+    assert 'Awaiting comparable current and previous-close prices.' in html
+
+
+@pytest.mark.parametrize('field',['date','prior_date'])
+def test_daily_change_rejects_stale_or_misaligned_sessions(ready,field):
+    from copy import deepcopy
+    runtime.refresh(response,NOW)
+    state=deepcopy(runtime.read())
+    state['portfolios']['fixture']['quotes']['XYZ'][field]='2026-01-02'
+    runtime.save(state)
+    comparison,_=prepared_views.comparisons(state['portfolios']['fixture'])
+    assert comparison is None
+    html=ready.app.test_client().get('/').text
+    assert "Today's Change" in html
+    assert 'Awaiting comparable current and previous-close prices.' in html
