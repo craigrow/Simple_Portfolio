@@ -907,12 +907,21 @@ def compute_irr(invested, total_return, purchase_date_str, terminal_date_str=Non
     """
     from datetime import datetime
     try:
+        def parse_date(value):
+            # Prepared ledgers use ISO dates. Avoid pandas format inference on
+            # every decision displayed; retain support for legacy date inputs.
+            if isinstance(value, str):
+                try:
+                    return datetime.fromisoformat(value)
+                except ValueError:
+                    pass
+            return pd.to_datetime(value)
         terminal_date = (
-            pd.to_datetime(terminal_date_str)
+            parse_date(terminal_date_str)
             if terminal_date_str is not None
             else datetime.now()
         )
-        days = (terminal_date - pd.to_datetime(purchase_date_str)).days
+        days = (terminal_date - parse_date(purchase_date_str)).days
         if days <= 0 or invested <= 0 or total_return <= 0:
             return None
         return round(((total_return / invested) ** (365.0 / days) - 1) * 100, 2)

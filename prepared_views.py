@@ -86,6 +86,7 @@ def stats(state,requested):
     historical=p.get('historical_stats',{})
     dw=historical.get('daily_wins',0);dl=historical.get('daily_losses',0);dt=historical.get('daily_ties',0)
     result=dict(benchmark='VOO',batting_average=round(wins/(wins+losses),4) if wins+losses else None,
+                daily_method='Changes in prepared portfolio value, including cash flows.',
                 slugging_percentage=round(bases/len(decisions),4) if decisions else None,
                 slugging_buckets=[buckets[n] for n in sorted(buckets)],
                 daily_win_percentage=round(dw/(dw+dl),4) if dw+dl else None,

@@ -8,9 +8,9 @@
 
 Work is isolated on `feature/offline-data-runtime`, based on staging `6dc7e9f`. The feature includes current-session split checks and persistent 72-hour reminders, plus an opt-in prepared-data reader, offline builder/publisher, atomic runtime quote/event state, and explicit payment-date dividend accounting. The existing path remains the default pending data reconciliation and migration. No feature code has been merged or deployed.
 
-Validation: 338 Python tests and 5 JavaScript tests pass. Local browser UAT confirms split-adjusted units, unchanged value and cost basis, a correct 0.00% daily comparison, and the exact reminder. See [the implementation record](docs/offline-runtime-implementation.md) for concrete interfaces, coverage and limits.
+Validation: 346 Python tests and 5 JavaScript tests pass. Local browser UAT confirms split-adjusted units, unchanged value and cost basis, a correct 0.00% daily comparison, and the exact reminder. See [the implementation record](docs/offline-runtime-implementation.md) for concrete interfaces, coverage and limits.
 
-The user has now requested dividend-history reconciliation before migration. A candidate build correctly rejects existing ex-date-only dividend caches. Public payment-date evidence has been gathered, and reconciliation must use a fresh staging export because local caches are older. The prepared-data path is not ready for cutover until the data exceptions are resolved and all five portfolios are verified. No daily offline job is required.
+The user has now requested dividend-history reconciliation before migration. A verified read-only staging export now supplies the source data. An offline draft for all five portfolios builds successfully with explicit payment dates, ex-date split units and provisional future amounts held from cash. The draft and foreign-amount convention are awaiting review; see the implementation record for the private review packet. The prepared-data path is not ready for cutover until the data exceptions are resolved and all five portfolios are verified. No daily offline job is required.
 
 ## Current design decisions — December 16, 2026
 

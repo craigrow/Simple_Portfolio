@@ -445,10 +445,12 @@ def refresh(fetch=None, now=None):
                         old = package['pending_dividends'].get(key)
                         if old and number(old['amount']) != number(dividend['amount']):
                             raise ValueError('Dividend amount revision requires offline review')
-                        package['pending_dividends'][key] = dividend
+                        package['pending_dividends'][key] = dict(dividend)
+                        if old and old.get('amount_confirmed') is False:
+                            package['pending_dividends'][key]['amount_confirmed'] = False
                 for key, dividend in package['pending_dividends'].items():
                     paid = package['payments'].get(key)
-                    if paid:
+                    if paid and dividend.get('amount_confirmed') is not False:
                         events.append(dict(dividend,date=paid))
                 for event in sorted(events,key=lambda e:(e['date'],e['type']!='split')):
                     apply_event(package,event,now)
@@ -472,6 +474,9 @@ def refresh(fetch=None, now=None):
                         del package['pending_dividends'][key]
                     elif not package['payments'].get(key):
                         warnings.append(dividend['ticker']+': dividend payment date unavailable; cash not credited.')
+                    elif (dividend.get('amount_confirmed') is False
+                          and package['payments'][key]<=today.isoformat()):
+                        warnings.append(dividend['ticker']+': dividend amount awaiting offline confirmation; cash not credited.')
                 for ticker, quote in package['quotes'].items():
                     if package['modes'].get(ticker) != 'static' and (today-date.fromisoformat(quote['date'])).days > 7:
                         warnings.append(ticker+': retained quote from '+quote['date']+'.')

@@ -44,3 +44,10 @@ def test_missing_active_release_fails_without_repair(ready,monkeypatch,tmp_path)
     r=ready.app.test_client().get('/')
     assert r.status_code==503
     assert 'Publish a validated release' in r.text
+
+
+def test_prepared_decision_display_avoids_date_format_inference(ready,monkeypatch):
+    def forbidden(*args,**kwargs):raise AssertionError('Unexpected pandas date inference')
+    monkeypatch.setattr(ready.portfolio_engine.pd,'to_datetime',forbidden)
+    assert ready.portfolio_engine.compute_irr(100,110,'2025-01-01','2026-01-01')==10
+    assert ready.app.test_client().get('/').status_code==200

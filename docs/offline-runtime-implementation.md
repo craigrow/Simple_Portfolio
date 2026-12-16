@@ -16,25 +16,29 @@ The existing data path remains the default until a reviewed baseline is availabl
 
 ## Validation
 
-Full Python suite: **338 passed**. JavaScript suite: **5 passed**. `git diff --check` passes.
+Full Python suite: **346 passed**. JavaScript suite: **5 passed**. `git diff --check` passes.
 
 Local browser UAT on an isolated synthetic dataset showed `XYZ split 4 for 1 on December 16, 2026`, 40 shares after an original 10-share position, unchanged $1,000 value and cost basis, and 0.00% daily change. The dashboard, chart, holdings and stats rendered through the prepared-data path. The preview server was stopped after verification.
 
-## Data reconciliation in progress
+## Staging snapshot and draft reconciliation
 
-The user chose to reconcile dividend history before migration. All five local caches have only `TICKER,DATE,AMOUNT` dividend records. Those dates are ex-dates. A trial build correctly refused publication; no candidate was activated.
+The approved ED25519 public key was added to Render, and a read-only staging source export was captured December 16, 2026. All 88 file hashes match its manifest. No remote source data was changed. The stale local caches are not used for this migration.
 
-The user explicitly approved querying Stock Analysis with the 22 relevant ticker symbols, without quantities, balances, account identifiers or transactions. Direct downloads returned HTTP 403; public indexed table extracts were retrieved instead. Normalized factual extracts with URLs and acquisition timestamps are in `/private/tmp/dividend-reconciliation-2026-12-16`. These are evidence candidates, not approved cash records.
+The fresh snapshot contains 354 relevant cached dividend events across 31 symbols. Public payment tables cover them after one explicit Ferrari NYSE ex-date correction. The review draft has 359 records, including five previously absent events, and schedules six payments after the December 15 cutoff. Its per-share amounts restore ex-date units using later split factors. Existing amounts retain their numerical precision and provider convention; rounded older tables supply dates only. Manual dividend receipts remain authoritative.
 
-Initial findings:
+The offline coverage check now ignores events before ownership, retains checks for sold holdings, and accepts a corrected source ex-date only with an explicit alias, reason and evidence URL. No fuzzy date matching or source-cache modification occurs. The history includes a valuation at the published cutoff, even when market prices are carried from an earlier session. The builder exports live quotes only for open positions and benchmarks; scheduled payments for eligible closed positions still post without a current security quote.
 
-- Many cached amounts are rounded to three decimals; current tables have greater precision. These differences must not be confused with a different dividend.
-- Several 2026 payments are absent from the older local caches.
-- Ferrari's cached April 20, 2026 ex-date is the Milan date. Its NYSE ex-date is April 21; payment is May 5. Confirmed by [Ferrari's SEC-filed announcement](https://www.sec.gov/Archives/edgar/data/1648416/000164841626000050/fnv150426prpostagmex.htm).
-- Embraer's July 2, 2026 NYSE ex-date belongs to a distribution payable in 2027, not cash received in July 2026. The [issuer's SEC filing](https://www.sec.gov/Archives/edgar/data/1355444/000129281426003542/embj20260618_6k.htm) specifies May 24, 2027 for Brazilian shares, with ADS payment governed by the depositary. The exact ADS date and final dollar amount must use depositary evidence.
-- Foreign/ADR amounts need explicit adjustment-basis and gross/net/FX checks. Stock Analysis labels historical amounts as adjusted for subsequent splits; these cannot be multiplied directly by historical pre-split units.
+The draft builds and passes structural validation for all five portfolios. It remains **unapproved and unpublished**. A comparison at the same cutoff isolates dividend changes from stale saved staging totals. All four previously approved December purchases are present, including one consolidated ANT purchase; no duplicate recent same-day/security purchase groups were found.
 
-The local caches are stale: four price histories end September 9, 2026 and VC Money ends October 7. A read-only inspection of staging showed newer histories: Crypto December 16, Foolish December 11, and Fundrise/TQQQ/VC Money December 14. Reconciliation and comparison must use a fresh staging export before any migration is approved. Render currently offers a browser shell but has no SSH public key configured; permission to add the user's existing public key and download a read-only export has been requested.
+Foreign dividend sources disagree about gross, withholding and FX conventions. The review asks whether to retain the existing provider/gross amount convention or require actual brokerage cash records before migration. Public tables cannot prove account-specific net cash. Provisional future EMBJ and TSM USD amounts are explicitly held: reaching the reported payment date will not credit cash; runtime displays an offline-confirmation warning if still unresolved. A later reviewed release must confirm the amount.
+
+The private review packet is `/Users/craigrow/craigrow-code/Simple-Portfolio/portfolios/offline_archive/backup_2026-12-16/review/REVIEW.md`. It contains proposed rows, same-cutoff comparisons, foreign-amount sensitivity, sources and the final candidate filename. Public extracts remain in `/Users/craigrow/craigrow-code/Simple-Portfolio/portfolios/offline_archive/backup_2026-12-16/public-evidence`. Raw portfolio evidence is not committed to this branch.
+
+Staging has zero available persistent-disk space. Its old pricing-audit databases occupy about 926 MiB. A separate read-only audit export is complete: all six file hashes match and all five databases pass SQLite integrity checks on disposable copies. The archive and manifest are saved in the git-ignored `portfolios/offline_archive/backup_2026-12-16` directory of the original checkout, alongside the source archive and private review packet. Cleanup requires a verified archive and explicit approval; no files have been deleted and no disk expansion has been made. Publishing needs room for the approximately 4 MB state plus atomic replacements and rollback copies.
+
+## Final local checks
+
+The five draft dashboards and five stats routes return HTTP 200 without historical replay. Browser UAT confirms the dashboard chart, holdings and stats. ISO-date parsing now avoids repeated pandas inference while preserving the established annualized-return formula. Local page rendering was approximately 4–64 ms in the unrestricted preview process; this is a local observation, not a staging benchmark. The prepared statistics label now accurately states that the preserved daily-value method includes cash flows.
 
 ## Operation once data is reviewed
 
