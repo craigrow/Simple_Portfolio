@@ -5,16 +5,26 @@ from threading import Lock
 from uuid import uuid4
 import pandas as pd
 import portfolio_engine
+import prepared_runtime
+import prepared_views
 
 app = Flask(__name__)
 
 # Seed the directory the app actually uses, including local/no-disk hosts.
 import init_data
-init_data.seed_empty_derived_files(init_data.SEED_SRC, portfolio_engine.PORTFOLIOS_DIR)
+if not prepared_runtime.enabled():
+    init_data.seed_empty_derived_files(init_data.SEED_SRC, portfolio_engine.PORTFOLIOS_DIR)
 
 
 @app.before_request
 def lock_price_generation():
+    if prepared_runtime.enabled():
+        if request.endpoint in {'index', 'stats'}:
+            try:
+                g.prepared_state = prepared_runtime.read()
+            except (OSError, ValueError, KeyError):
+                return 'Prepared portfolio data is unavailable. Publish a validated release before starting this service.', 503
+        return
     if request.endpoint not in {"index", "stats"}:
         return
     portfolios = portfolio_engine.list_portfolios()
@@ -36,6 +46,8 @@ def unlock_price_generation(error=None):
 
 @app.context_processor
 def refresh_warning_context():
+    if prepared_runtime.enabled():
+        return prepared_views.context(g.prepared_state, request.args.get('portfolio'))
     portfolios = portfolio_engine.list_portfolios()
     pid = request.args.get("portfolio")
     if pid not in [p[0] for p in portfolios]:
@@ -94,6 +106,8 @@ def _holding_rows(snapshot):
 
 
 def _refresh_all_portfolios(portfolios, force=False):
+    if prepared_runtime.enabled():
+        return prepared_runtime.refresh()
     results = {}
     failed = []
     incomplete = []
@@ -128,6 +142,8 @@ def _refresh_all_portfolios(portfolios, force=False):
 
 @app.route("/")
 def index():
+    if prepared_runtime.enabled():
+        return render_template('index.html', **prepared_views.home(g.prepared_state, request.args.get('portfolio'), _decision_rows, _holding_rows))
     portfolios = portfolio_engine.list_portfolios()
     portfolio_id = request.args.get("portfolio")
     if not portfolios:
@@ -321,6 +337,8 @@ def index():
 
 @app.route("/stats")
 def stats():
+    if prepared_runtime.enabled():
+        return render_template('stats.html', **prepared_views.stats(g.prepared_state, request.args.get('portfolio')))
     portfolios = portfolio_engine.list_portfolios()
     portfolio_id = request.args.get("portfolio")
     if portfolios and (not portfolio_id or portfolio_id not in [p[0] for p in portfolios]):

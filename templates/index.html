@@ -162,6 +162,7 @@ thead th:nth-child(2) { background: var(--surface2); z-index: 3; }
         {% endif %}
     </div>
 
+    {% if prepared_data_date %}<p class="prepared-data-note">Validated history through {{ prepared_data_date }}. Current values use the latest received prices.</p>{% endif %}
     {% if history %}
     <div class="chart-area">
         <div class="range-bar">

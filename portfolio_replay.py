@@ -160,20 +160,24 @@ class MarketBook:
 
         self.dividends = []
         if dividends is not None and not dividends.empty:
-            required = {"TICKER", "DATE", "AMOUNT"}
-            if not required.issubset(dividends.columns):
+            required = {"TICKER", "AMOUNT"}
+            dated = {"EX_DATE", "PAY_DATE"}.issubset(dividends.columns)
+            if not required.issubset(dividends.columns) or (not dated and "DATE" not in dividends.columns):
                 raise ReplayError("Dividend data missing required columns")
             seen = set()
             for _, row in dividends.iterrows():
                 ticker = str(row["TICKER"]).strip()
-                dividend_date = _date(row["DATE"], "dividend DATE")
+                dividend_date = _date(row["PAY_DATE"] if dated else row["DATE"], "dividend payment date")
+                ex_date = _date(row["EX_DATE"] if dated else row["DATE"], "dividend ex date")
+                if ex_date > dividend_date:
+                    raise ReplayError("Dividend payment precedes entitlement")
                 amount = _decimal(row["AMOUNT"], "dividend AMOUNT")
-                key = (ticker, dividend_date)
+                key = (ticker, ex_date)
                 if key in seen or amount < 0:
                     raise ReplayError(f"Invalid or duplicate dividend event: {ticker} {dividend_date}")
                 seen.add(key)
                 if amount:
-                    self.dividends.append((dividend_date, ticker, amount))
+                    self.dividends.append((dividend_date, ticker, amount, ex_date))
             self.dividends.sort()
 
         if price_book is None:
@@ -317,9 +321,9 @@ def replay(transactions, market, manual_dividends=None, manual_tickers=None, val
     for event in events:
         tx_by_date[event["date"]].append(event)
     market_divs_by_date = defaultdict(list)
-    for dividend_date, ticker, amount in market.dividends:
+    for dividend_date, ticker, amount, ex_date in market.dividends:
         if dividend_date <= valuation_date:
-            market_divs_by_date[dividend_date].append((ticker, amount))
+            market_divs_by_date[dividend_date].append((ticker, amount, ex_date))
     manual_by_date = defaultdict(list)
     for dividend_date, ticker, amount, position in manual_rows:
         manual_by_date[dividend_date].append((ticker, amount, position))
@@ -339,12 +343,13 @@ def replay(transactions, market, manual_dividends=None, manual_tickers=None, val
     for event_date in event_dates:
         # Market dividends are credited before sells and buys. Manual tickers use
         # their authoritative lump-sum source instead of provider distributions.
-        for ticker, per_share in market_divs_by_date[event_date]:
+        for ticker, per_share, ex_date in market_divs_by_date[event_date]:
             if ticker not in manual_tickers:
                 for lot in actual_lots.values():
-                    if lot["ticker"] != ticker or lot["status"] != "OPEN" or lot["buy_date"] >= event_date:
+                    if (lot["ticker"] != ticker or lot["buy_date"] >= ex_date
+                            or (lot["sell_date"] is not None and lot["sell_date"] < ex_date)):
                         continue
-                    shares = market.adjusted_shares(ticker, lot["shares"], lot["buy_date"], event_date)
+                    shares = market.adjusted_shares(ticker, lot["shares"], lot["buy_date"], ex_date)
                     amount = _money(shares * per_share)
                     if not amount:
                         continue
@@ -360,8 +365,8 @@ def replay(transactions, market, manual_dividends=None, manual_tickers=None, val
             if ticker in BENCHMARKS:
                 state = benchmark_state[ticker]
                 eligible_shares = sum(
-                    market.adjusted_shares(ticker, lot["shares"], lot["date"], event_date)
-                    for lot in state["lots"] if lot["date"] < event_date
+                    market.adjusted_shares(ticker, lot["shares"], lot["date"], ex_date)
+                    for lot in state["lots"] if lot["date"] < ex_date
                 )
                 amount = _money(eligible_shares * per_share)
                 if amount:
@@ -670,6 +675,7 @@ def _build_decisions(actual_lots, market, valuation_date):
         actual_flows.extend(actual_distributions)
         actual_flows.append((terminal_date, actual_security_value))
         actual_record = {
+            "income_flows": [[d.isoformat(), _number(v)] for d, v in actual_distributions],
             "security_value": _number(actual_security_value),
             "distributions": _number(actual_distribution_total),
             "total_return_value": _number(actual_security_value + actual_distribution_total),
@@ -703,11 +709,12 @@ def _build_decisions(actual_lots, market, valuation_date):
             )
             terminal_value = _money(terminal_shares * terminal_price)
             distributions = []
-            for dividend_date, dividend_ticker, per_share in market.dividends:
-                if dividend_ticker != benchmark or not (lot["buy_date"] < dividend_date <= terminal_date):
+            for dividend_date, dividend_ticker, per_share, ex_date in market.dividends:
+                if (dividend_ticker != benchmark or not (lot["buy_date"] < ex_date <= terminal_date)
+                        or dividend_date > valuation_date):
                     continue
                 shares_on_date = market.adjusted_shares(
-                    benchmark, starting_shares, lot["buy_date"], dividend_date
+                    benchmark, starting_shares, lot["buy_date"], ex_date
                 )
                 distributions.append((dividend_date, _money(shares_on_date * per_share)))
             distribution_total = _sum_money(amount for _, amount in distributions)
@@ -719,6 +726,8 @@ def _build_decisions(actual_lots, market, valuation_date):
                 "start_price": _number(start_price),
                 "start_price_date": start_price_date.isoformat(),
                 "starting_shares": _number(starting_shares),
+                "current_shares": _number(terminal_shares),
+                "income_flows": [[d.isoformat(), _number(v)] for d, v in distributions],
                 "terminal_price": _number(terminal_price),
                 "terminal_price_date": terminal_price_date.isoformat(),
                 "security_value": _number(terminal_value),

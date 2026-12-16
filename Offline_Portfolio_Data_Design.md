@@ -1,14 +1,16 @@
 # Offline portfolio data validation and lightweight runtime processing
 
-**Status:** Design direction agreed; implementation details remain a proposal for review.
+**Status:** Design agreed; implementation and dividend reconciliation in progress.
 **Updated:** December 16, 2026.
 **Scope:** Data preparation, publication, runtime valuation, and migration. No application changes, deployments, data cleanup, or disk expansion are authorized by this document.
 
 ## Implementation checkpoint — December 16, 2026
 
-Work is isolated on `feature/offline-data-runtime`, based on staging `6dc7e9f`. The first slice adds current-session split checks and persistent 72-hour split reminders, with pending notices retained across failed refreshes and acknowledged after accounting succeeds. Regression checks cover forward/reverse split value preservation, repeated checks, historical-price preservation and normalized daily comparisons. Local browser UAT shows the expected notice, shares and unchanged value. Validation: 317 Python tests and 5 JavaScript tests pass.
+Work is isolated on `feature/offline-data-runtime`, based on staging `6dc7e9f`. The feature includes current-session split checks and persistent 72-hour reminders, plus an opt-in prepared-data reader, offline builder/publisher, atomic runtime quote/event state, and explicit payment-date dividend accounting. The existing path remains the default pending data reconciliation and migration. No feature code has been merged or deployed.
 
-This is not the completed architecture. The existing refresh still runs historical replay and audit persistence, and its multi-file publication is not yet an atomic release switch. Incremental event acquisition, a validated-baseline reader/publisher, full state publication atomicity and payment-date dividend handling remain implementation work. The current dividend adapter supplies ex-date records; do not claim these are payment-date events. No feature code has been merged or deployed.
+Validation: 338 Python tests and 5 JavaScript tests pass. Local browser UAT confirms split-adjusted units, unchanged value and cost basis, a correct 0.00% daily comparison, and the exact reminder. See [the implementation record](docs/offline-runtime-implementation.md) for concrete interfaces, coverage and limits.
+
+The user has now requested dividend-history reconciliation before migration. A candidate build correctly rejects existing ex-date-only dividend caches. Public payment-date evidence has been gathered, and reconciliation must use a fresh staging export because local caches are older. The prepared-data path is not ready for cutover until the data exceptions are resolved and all five portfolios are verified. No daily offline job is required.
 
 ## Current design decisions — December 16, 2026
 

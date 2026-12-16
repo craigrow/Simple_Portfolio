@@ -83,9 +83,13 @@ def acknowledge(paths, splits, applied_through, now=None):
 
 
 def active(paths, now=None):
+    return format_active(read(paths).values(), now)
+
+
+def format_active(events, now=None):
     now = now or datetime.now(timezone.utc)
     notices = []
-    for event in read(paths).values():
+    for event in events:
         if not event['recorded_at']:
             continue
         recorded = datetime.fromisoformat(event['recorded_at'])

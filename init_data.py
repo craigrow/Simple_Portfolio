@@ -59,6 +59,11 @@ def seed_empty_derived_files(src, dst):
 
 
 def main():
+    if os.environ.get('PORTFOLIO_DATA_DIR'):
+        import prepared_runtime
+        prepared_runtime.read()
+        print('Using published prepared portfolio data; no source sync or historical rebuild.')
+        return
     if not (os.path.exists(DST) and os.listdir(DST)):
         print(f"Copying {SRC} → {DST}")
         shutil.copytree(SRC, DST, dirs_exist_ok=True)

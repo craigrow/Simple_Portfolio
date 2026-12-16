@@ -1,4 +1,5 @@
 import pricing_sources
+import prepared_runtime
 import split_history
 import split_notices
 import os
@@ -59,6 +60,8 @@ def get_paths(portfolio_id):
 
 def list_portfolios():
     """Return list of (portfolio_id, display_name) tuples, with the default first."""
+    if prepared_runtime.enabled():
+        return sorted(((pid,p['name']) for pid,p in prepared_runtime.read()['portfolios'].items()),key=lambda item:(item[0]!=DEFAULT_PORTFOLIO_ID,item[0]))
     if not os.path.isdir(PORTFOLIOS_DIR):
         return []
     result = []
@@ -1769,6 +1772,8 @@ def get_cached_accounting_snapshot(paths):
 
 
 def refresh_data(paths, force=False):
+    if prepared_runtime.enabled():
+        return prepared_runtime.refresh()
     with pricing_sources.data_lock(paths, exclusive=True):
         # A page's cached full history otherwise overlaps with the staged copy.
         pricing_sources.clear_book_cache()
