@@ -1,5 +1,6 @@
 import pricing_sources
 import split_history
+import split_notices
 import os
 import csv
 import json
@@ -41,6 +42,7 @@ def get_paths(portfolio_id):
         "shadow_qqq": os.path.join(data, "shadow_qqq.csv"),
         "splits": os.path.join(data, "splits.csv"),
         "split_status": os.path.join(data, "split_status.json"),
+        "split_notices": os.path.join(data, "split_notices.json"),
         "split_attempts": os.path.join(data, "split_attempts.jsonl"),
         "dividends": os.path.join(data, "dividends.csv"),
         "price_history": os.path.join(data, "price_history.csv"),
@@ -722,7 +724,10 @@ def _merge_cached_actions(path, rows, columns):
 
 
 def sync_splits(paths, force=False):
-    changed = split_history.sync(paths, _last_market_close(),
+    # A split is effective during today's session, not only after its close.
+    through = (datetime.now(ZoneInfo("America/New_York")).date()
+               if _is_market_open() else _last_market_close())
+    changed = split_history.sync(paths, through,
         fetch=lambda ticker, start, through: _fetch_splits([ticker], start, through), force=force)
     if changed:
         _invalidate_daily_values(paths)
@@ -1803,7 +1808,7 @@ def _refresh_data_locked(paths, force=False):
         if pricing_sources.source_fingerprint(paths) != source_version:
             return {"status": "error", "message": "Source data changed during refresh. Refresh again to use the latest ledger."}
         if result.get("status") == "ok" or result.get("usable"):
-            for name in os.listdir(staging):
+            for name in sorted(os.listdir(staging), key=lambda name: name == "split_notices.json"):
                 source = os.path.join(staging, name)
                 if os.path.isfile(source) and name != ".pricing.lock":
                     if name == "prices.sqlite3":
@@ -1820,7 +1825,7 @@ def _refresh_data_locked(paths, force=False):
                             os.unlink(target)
         else:
             # Source observations survive a derived-calculation failure.
-            for key in ("price_history", "splits", "dividends", "price_policy", "provisional_prices", "price_kinds", "price_receipts", "split_status", "split_attempts"):
+            for key in ("price_history", "splits", "dividends", "price_policy", "provisional_prices", "price_kinds", "price_receipts", "split_status", "split_attempts", "split_notices"):
                 if result.get("observations_committed") and staged.get(key) and os.path.isfile(staged[key]):
                     fd, target = tempfile.mkstemp(dir=data_dir)
                     os.close(fd)
@@ -1872,8 +1877,10 @@ def _refresh_data_staged(paths):
     """Full refresh: sync new transactions, splits, dividends, update prices, and recompute chart."""
     sync(paths)
     split_error = None
+    prior_splits = _read_splits(paths)
     try:
         sync_splits(paths)
+        split_notices.discover(paths, prior_splits, _read_splits(paths))
     except Exception as exc:
         split_error = str(exc)
     try:
@@ -1905,7 +1912,9 @@ def _refresh_data_staged(paths):
     )
     if result.get("status") in {"ok", "incomplete"} and "ACTION" in source.columns:
         try:
-            build_accounting_snapshot(paths, persist=True)
+            snapshot = build_accounting_snapshot(paths, persist=True)
+            if split_error is None:
+                split_notices.acknowledge(paths, _read_splits(paths), snapshot["valuation_date"])
         except Exception as e:
             result = dict(result)
             result["status"] = "error"

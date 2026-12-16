@@ -40,7 +40,15 @@ def refresh_warning_context():
     pid = request.args.get("portfolio")
     if pid not in [p[0] for p in portfolios]:
         pid = portfolios[0][0] if portfolios else None
-    return {"split_history": portfolio_engine.split_history.summary(portfolio_engine.get_paths(pid), portfolio_engine._last_market_close()) if pid else None,
+    notices = []
+    notice_warning = ""
+    if pid:
+        try:
+            notices = portfolio_engine.split_notices.active(portfolio_engine.get_paths(pid))
+        except (ValueError, OSError, KeyError, TypeError):
+            notice_warning = "Split reminder history could not be read; review required."
+    return {"split_notices": notices, "split_notice_warning": notice_warning,
+            "split_history": portfolio_engine.split_history.summary(portfolio_engine.get_paths(pid), portfolio_engine._last_market_close()) if pid else None,
             "price_updates": portfolio_engine.get_price_updates(portfolio_engine.get_paths(pid)) if pid else [],
             "refresh_warning": portfolio_engine.get_refresh_warning(
         portfolio_engine.get_paths(pid)) if pid else ""}

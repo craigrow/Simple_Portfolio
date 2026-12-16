@@ -82,6 +82,7 @@ thead th:nth-child(2) { background: var(--surface2); z-index: 3; }
     .chart-area { padding: 1rem; }
     .chart-container { height: 250px; }
 }
+    .split-notice { padding: 12px 16px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--text); }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -106,6 +107,10 @@ thead th:nth-child(2) { background: var(--surface2); z-index: 3; }
 </div>
 
 <div class="container">
+    {% if split_notice_warning %}<div class="warning">{{ split_notice_warning }}</div>{% endif %}
+    {% for notice in split_notices %}
+    <div class="split-notice" role="status" data-remaining-ms="{{ notice.remaining_ms }}" data-expires-at="{{ notice.expires_at }}">{{ notice.message }}</div>
+    {% endfor %}
     {% if refresh_warning %}<div class="warning">{{ refresh_warning }}</div>{% endif %}
     {% if accounting_error %}<div class="warning">Accounting replay warning: {{ accounting_error }}</div>{% endif %}
     {% set main_total = portfolio_value if accounting else portfolio_value + portfolio_divs %}
@@ -587,5 +592,6 @@ function refreshData() {
     refreshData();
 })();
 </script>
+<script src="{{ url_for('static', filename='split-notices.js') }}"></script>
 </body>
 </html>
