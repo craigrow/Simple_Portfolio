@@ -416,6 +416,14 @@ def refresh(fetch=None, now=None):
             package = deepcopy(original)
             try:
                 events = []
+                # Reviewed offline payment terms own baseline events. A bounded
+                # provider overlap is for discovering new events, not replacing
+                # published history with another source's rounding/calendar.
+                reviewed_dividends = {
+                    canonical([e['ticker'],e['ex_date']])
+                    for e in package['incorporated_events'] + package.get('scheduled_dividends',[])
+                    if e['type']=='dividend'
+                }
                 for ticker in package['quotes']:
                     if package['modes'].get(ticker)=='static':
                         continue
@@ -425,6 +433,8 @@ def refresh(fetch=None, now=None):
                     incoming = response.get('events', [])
                     if any(e['ticker'] != ticker for e in incoming):
                         raise ValueError('Action ticker mismatch')
+                    incoming = [e for e in incoming if e['type']!='dividend'
+                                or canonical([ticker,e['ex_date']]) not in reviewed_dividends]
                     events += incoming
                     for event in incoming:
                         validate_event(event)
@@ -437,11 +447,15 @@ def refresh(fetch=None, now=None):
                     if payment:
                         date.fromisoformat(payment['date'])
                         date.fromisoformat(payment['ex_date'])
-                        package['payments'][canonical([ticker,payment['ex_date']])] = payment['date']
+                        key = canonical([ticker,payment['ex_date']])
+                        if key not in reviewed_dividends:
+                            package['payments'][key] = payment['date']
                     for dividend in response.get('pending_dividends', []):
                         if dividend['ticker'] != ticker or number(dividend['amount']) <= 0:
                             raise ValueError('Invalid pending dividend')
                         key = canonical([ticker,dividend['ex_date']])
+                        if key in reviewed_dividends:
+                            continue
                         old = package['pending_dividends'].get(key)
                         if old and number(old['amount']) != number(dividend['amount']):
                             raise ValueError('Dividend amount revision requires offline review')

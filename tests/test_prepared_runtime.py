@@ -159,6 +159,24 @@ def test_provisional_future_amount_does_not_become_cash_when_date_arrives(active
     assert 'amount awaiting offline confirmation' in package()['warning']
 
 
+def test_published_baseline_payment_terms_survive_provider_overlap(active):
+    base=baseline()
+    base['scheduled_dividends']=[dict(dividend(paid='2026-01-08',ex='2026-01-05',amount='2.01'),amount_confirmed=True)]
+    runtime.publish(release(base),now=NOW)
+    def fetch(t,s,n):
+        r=response(t,s,n)
+        if t=='XYZ':
+            r['pending_dividends']=[dict(type='dividend',ticker=t,ex_date='2026-01-05',amount='2')]
+            r['payment']=dict(ex_date='2026-01-05',date='2026-01-09')
+        return r
+    assert runtime.refresh(fetch,NOW)['status']=='ok'
+    assert package()['snapshot']['actual']['cash']==0
+    assert runtime.refresh(fetch,NOW+timedelta(days=2))['status']=='ok'
+    assert package()['snapshot']['actual']['cash']==20.10
+    assert runtime.refresh(fetch,NOW+timedelta(days=3))['status']=='ok'
+    assert package()['snapshot']['actual']['cash']==20.10
+
+
 def test_split_and_dividend_same_day_uses_correct_entitlement(active):
     events=[dividend(),split()]
     runtime.refresh(lambda t,s,n:response(t,s,n,events if t=='XYZ' else [],25 if t=='XYZ' else 100),NOW)
