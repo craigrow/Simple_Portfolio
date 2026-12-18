@@ -112,7 +112,12 @@ thead th:nth-child(2) { background: var(--surface2); z-index: 3; }
     {% for notice in split_notices %}
     <div class="split-notice" role="status" data-remaining-ms="{{ notice.remaining_ms }}" data-expires-at="{{ notice.expires_at }}">{{ notice.message }}</div>
     {% endfor %}
-    {% if refresh_warning %}<div class="warning">{{ refresh_warning }}</div>{% endif %}
+    {% if refresh_warning %}
+    <div class="warning">
+        {{ refresh_warning }}
+        {% if updated_at and last_updated and accounting %}{{ last_updated }}{% endif %}
+    </div>
+    {% endif %}
     {% if accounting_error %}<div class="warning">Accounting replay warning: {{ accounting_error }}</div>{% endif %}
     {% set main_total = portfolio_value if accounting else portfolio_value + portfolio_divs %}
     {% set main_gain = main_total - portfolio_invested %}
