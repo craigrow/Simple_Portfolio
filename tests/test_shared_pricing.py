@@ -257,11 +257,11 @@ def test_static_manual_update_then_outage_preserves_snapshot_and_provenance(path
         assert engine.get_cached_accounting_snapshot(paths)==before
 
 
-def test_missing_benchmark_does_not_erase_actual_investment_multiples(paths):
+def test_missing_benchmark_excludes_picks_from_batting_and_slugging(paths):
     pd.DataFrame([['2025-02-01','XYZ',80]],columns=['DATE','TICKER','PRICE']).to_csv(paths['manual_prices'],index=False)
     stats=engine.get_baseball_stats(paths)
-    assert stats['counts']['slugging_bases'] == 4
-    assert stats['slugging_percentage'] == 2.0
+    assert stats['counts']['slugging_transactions'] == 0
+    assert stats['slugging_percentage'] is None
     assert stats['batting_average'] is None
 
 

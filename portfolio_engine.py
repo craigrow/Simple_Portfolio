@@ -1599,27 +1599,10 @@ def _baseball_batting_and_slugging(paths, benchmark, main_df, benchmark_df):
     main_enriched, _, _ = enrich_portfolio(main_df, splits_df, dividends_df, current_prices)
     benchmark_enriched, _, _ = enrich_portfolio(benchmark_df, splits_df, dividends_df, current_prices)
 
-    wins = losses = ties = 0
-    for idx in range(len(main_enriched)):
-        main_return = float(main_enriched.iloc[idx]["TOTAL_RETURN"]) - float(main_enriched.iloc[idx]["TOTAL_VALUE"])
-        benchmark_return = float(benchmark_enriched.iloc[idx]["TOTAL_RETURN"]) - float(benchmark_enriched.iloc[idx]["TOTAL_VALUE"])
-        if main_return > benchmark_return:
-            wins += 1
-        elif main_return < benchmark_return:
-            losses += 1
-        else:
-            ties += 1
-
-    baseball_stats.add_slugging(stats, zip(
-        main_enriched["TICKER"], main_enriched["TOTAL_VALUE"], main_enriched["TOTAL_RETURN"]
+    baseball_stats.add_pick_stats(stats, zip(
+        main_enriched["TICKER"], main_enriched["TOTAL_VALUE"], main_enriched["TOTAL_RETURN"],
+        benchmark_enriched["TOTAL_VALUE"], benchmark_enriched["TOTAL_RETURN"]
     ))
-    denominator = wins + losses
-    stats["batting_average"] = round(wins / denominator, 4) if denominator else None
-    stats["counts"].update({
-        "transaction_wins": wins,
-        "transaction_losses": losses,
-        "transaction_ties": ties,
-    })
     return stats
 
 
@@ -1665,30 +1648,11 @@ def get_baseball_stats(paths, benchmark="VOO"):
         snapshot = build_accounting_snapshot(paths)
         stats = _empty_baseball_stats(benchmark)
         stats["pricing_note"] = (
-            "Benchmark comparisons are unavailable; investment multiples remain available."
+            "Batting and slugging exclude picks with missing benchmark prices."
             if snapshot["portfolio_benchmarks"][benchmark]["total_value"] is None else
             "Returns use dated valuations. Carried or static prices can smooth daily returns."
         )
-        baseball_stats.add_decision_slugging(stats, snapshot["decisions"])
-        wins = losses = ties = 0
-        for decision in snapshot["decisions"]:
-            actual_value = float(decision["actual"]["total_return_value"])
-            if decision[benchmark]["total_return_value"] is None:
-                continue
-            benchmark_value = float(decision[benchmark]["total_return_value"])
-            if actual_value > benchmark_value:
-                wins += 1
-            elif actual_value < benchmark_value:
-                losses += 1
-            else:
-                ties += 1
-        denominator = wins + losses
-        stats["batting_average"] = round(wins / denominator, 4) if denominator else None
-        stats["counts"].update({
-            "transaction_wins": wins,
-            "transaction_losses": losses,
-            "transaction_ties": ties,
-        })
+        baseball_stats.add_decision_stats(stats, snapshot["decisions"])
         history = get_cached_daily_values(paths)
         if history:
             daily = pd.DataFrame(history)

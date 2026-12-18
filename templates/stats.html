@@ -87,8 +87,8 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
             <div class="card-value">
                 {% if stats.slugging_percentage is not none %}{{ "{:.3f}".format(stats.slugging_percentage) }}{% else %}--{% endif %}
             </div>
-            <div class="card-sub">{{ stats.counts.slugging_bases }} bases across {{ stats.counts.slugging_transactions }} transactions</div>
-            <div class="card-sub">A gain earns one base. Doubling earns two, tripling earns three, and so on. Returns include dividends.</div>
+            <div class="card-sub">{{ stats.counts.slugging_bases }} bases across {{ stats.counts.slugging_transactions }} non-tied picks</div>
+            <div class="card-sub">Beat VOO to earn one base. Earn two for twice its return, three for triple, and so on. If VOO is flat or down, a win earns one base. Both returns include dividends.</div>
             {% if stats.slugging_buckets %}
             <div class="bagger-list">
                 {% for bucket in stats.slugging_buckets %}

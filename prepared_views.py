@@ -103,18 +103,12 @@ def home(state,requested,decision_rows,holding_rows,now=None):
 
 def stats(state,requested):
     portfolios,pid,p=selected(state,requested)
-    wins=losses=ties=0
-    decisions=p['snapshot']['decisions']
-    for d in decisions:
-        actual=d['actual']['total_return_value'];benchmark=d['VOO']['total_return_value']
-        wins+=actual>benchmark;losses+=actual<benchmark;ties+=actual==benchmark
     historical=p.get('historical_stats',{})
     dw=historical.get('daily_wins',0);dl=historical.get('daily_losses',0);dt=historical.get('daily_ties',0)
-    result=dict(benchmark='VOO',batting_average=round(wins/(wins+losses),4) if wins+losses else None,
+    result=dict(benchmark='VOO',
                 daily_method='Changes in prepared portfolio value, including cash flows.',
                 daily_win_percentage=round(dw/(dw+dl),4) if dw+dl else None,
-                counts=dict(transaction_wins=wins,transaction_losses=losses,transaction_ties=ties,
-                            daily_wins=dw,daily_losses=dl,daily_ties=dt),
+                counts=dict(daily_wins=dw,daily_losses=dl,daily_ties=dt),
                 integrity=dict(ok=True,message=None),pricing_note='Historical daily statistics through '+p['as_of']+'. Current decision returns use the latest received prices.')
-    baseball_stats.add_decision_slugging(result, decisions)
+    baseball_stats.add_decision_stats(result, p['snapshot']['decisions'])
     return dict(portfolios=portfolios,portfolio_id=pid,portfolio_name=p['name'],stats=result,stats_error=None)

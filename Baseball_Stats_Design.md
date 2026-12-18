@@ -63,32 +63,22 @@ wins / (wins + losses)
 
 ### Slugging Percentage
 
-Slugging percentage answers:
+Compare the pick’s percentage return with VOO over the same holding period, including dividends on both sides. Exclude ties and unavailable comparisons from both batting and slugging.
 
-> How many bases does each transaction earn based on its return multiple?
-
-For each transaction:
-
-```text
-multiple = (current_value + dividends) / invested_amount
-```
-
-Base scoring:
-
-| Multiple | Bases |
+| Result | Bases |
 |---|---:|
-| `<= 1x` | 0 |
-| `> 1x and < 2x` | 1 |
-| `>= 2x and < 3x` | 2 |
-| `>= 3x and < 4x` | 3 |
-| Continue pattern | `floor(multiple)` |
+| Trailed VOO | 0 |
+| Beat a flat or declining VOO | 1 |
+| Beat a positive VOO return by earning less than twice that return | 1 |
+| Earned at least twice but less than three times a positive VOO return | 2 |
+| Higher multiples of a positive VOO return | `floor(pick_return / voo_return)` |
 
 List every ticker in each positive category. Count repeated picks within that category only, as in **2-baggers (NVDA (2), AMZN)**.
 
 Formula:
 
 ```text
-sum(transaction_bases) / total_transactions
+sum(transaction_bases) / (wins + losses)
 ```
 
 Dividends count. Use total return, not price return only.
@@ -268,21 +258,7 @@ current_value + total_dividends - total_value
 
 Inputs are the same as batting average.
 
-For each main transaction:
-
-```text
-total_return_value = current_value + total_dividends
-multiple = total_return_value / total_value
-bases = floor(multiple) if multiple > 1 else 0
-```
-
-Return:
-
-```text
-sum(bases) / number_of_transactions
-```
-
-This stat is for the selected portfolio's picks. If the UI later shows benchmark slugging, run the same calculation against the benchmark shadow rows.
+Use dividend-inclusive gains divided by the original capital for each side. Compare unrounded returns, using decimal arithmetic to preserve exact multiples. When VOO gains 10%, a pick gaining 15% earns one base, 20% earns two and 30% earns three. If there are no wins or losses, leave both stats undefined.
 
 ### Daily Win Percentage Implementation
 
