@@ -17,6 +17,7 @@ def context(state,requested,now=None):
     _,_,p=selected(state,requested)
     return dict(split_notices=split_notices.format_active(p['notices'].values(),now),
                 split_notice_warning='',split_history=None,price_updates=p['snapshot']['price_updates'],
+                updated_at=latest_update(p['snapshot']['price_updates'], p.get('refreshed_at')),
                 refresh_warning=p['warning'])
 
 
@@ -63,22 +64,19 @@ def comparisons(p):
     return changes,(gains,losses,sorted(gains,key=lambda m:m['PCT'],reverse=True),sorted(losses,key=lambda m:m['PCT']))
 
 
-def eastern_timestamp(stamp):
-    if stamp is not None:
-        return stamp.astimezone(ZoneInfo('America/New_York')).strftime('%Y-%m-%d %-I:%M %p ET')
-
-
-def latest_price_update(quotes):
-    """Only accepted quotes count. A failed refresh also advances state.last_refresh."""
+def latest_update(prices, refreshed_at=None):
+    """Use saved updates only. A failed attempt also advances state.last_refresh."""
+    stamps = [refreshed_at] + [price.get('received_at') for price in prices]
     latest = None
-    for quote in quotes.values():
+    for raw in stamps:
         try:
-            stamp = datetime.fromisoformat(quote.get('received_at') or '')
+            stamp = datetime.fromisoformat(raw or '')
         except (ValueError, TypeError):
             continue
         if stamp.tzinfo is not None and (latest is None or stamp > latest):
             latest = stamp
-    return eastern_timestamp(latest)
+    if latest is not None:
+        return latest.astimezone(ZoneInfo('America/New_York')).strftime('%Y-%m-%d %-I:%M %p ET')
 
 
 def home(state,requested,decision_rows,holding_rows,now=None):
@@ -94,9 +92,7 @@ def home(state,requested,decision_rows,holding_rows,now=None):
     result=dict(portfolios=portfolios,portfolio_id=pid,portfolio_name=p['name'],accounting=s,
                 accounting_error=None,decisions=decision_rows(s),portfolio_summary=holding_rows(s),
                 history=history,market_today=market,gainers=movers[0],losers=movers[1],pct_gainers=movers[2],pct_losers=movers[3],
-                latest_quote_date=max(q['date'] for q in p['quotes'].values()),
-                last_refresh=eastern_timestamp(datetime.fromisoformat(p['refreshed_at'])) if p.get('refreshed_at') else None,
-                last_updated=latest_price_update(p['quotes']),needs_refresh=due,auto_refresh=due,
+                prepared_mode=True,needs_refresh=due,auto_refresh=due,
                 portfolio=[],shadow_voo=[],shadow_qqq=[],columns=[],shadow_columns=[],
                 portfolio_value=actual['total_value'],voo_value=voo['total_value'],qqq_value=qqq['total_value'],
                 portfolio_invested=actual['cumulative_contributions'],voo_invested=voo['cumulative_contributions'],qqq_invested=qqq['cumulative_contributions'],

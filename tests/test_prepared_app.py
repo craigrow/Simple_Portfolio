@@ -25,10 +25,9 @@ def test_pages_read_prepared_data_without_replay_or_historical_writes(ready):
     assert client.get('/stats').status_code==200
     html = client.get('/').text
     assert 'Validated history through' not in html
-    assert 'Latest quote date: 2026-01-05' in html
-    assert 'Last refresh: Not recorded' in html
     stats = client.get('/stats').text
     for page in (html, stats):
+        assert 'Not refreshed yet' in page
         assert 'Historical daily statistics through' not in page
         assert 'latest received prices' not in page
     for explanation in ('Picks that made money', 'Picks that beat', 'A profit earns',
@@ -38,7 +37,7 @@ def test_pages_read_prepared_data_without_replay_or_historical_writes(ready):
     ready.init_data.main()
 
 
-def test_header_separates_quote_date_from_refresh_and_keeps_time_on_failure(ready):
+def test_both_headers_show_one_update_time_and_keep_it_on_failure(ready):
     def fetch(ticker, start, now):
         result = response(ticker, start, now)
         result['quote'].update(date='2026-01-05', basis_date='2026-01-05',
@@ -47,17 +46,17 @@ def test_header_separates_quote_date_from_refresh_and_keeps_time_on_failure(read
 
     client = ready.app.test_client()
     runtime.refresh(fetch, NOW)
-    html = client.get('/').text
-    assert 'Validated history through' not in html
-    assert 'Latest quote date: 2026-01-05' in html
-    assert 'Last refresh: 2026-01-06 1:00 PM ET' in html
-    assert 'Last price update: 2026-01-06 12:05 PM ET' in html
+    for path in ('/', '/stats'):
+        html = client.get(path).text
+        assert html.count('Last updated: 2026-01-06 1:00 PM ET') == 1
+        assert 'Last refresh:' not in html
+        assert 'Latest quote date:' not in html
+        assert 'Last price update:' not in html
 
     runtime.refresh(lambda *args: {'error': 'offline'}, NOW.replace(hour=19))
-    html = client.get('/').text
-    assert 'Retained previous valuation' in html
-    assert 'Last refresh: 2026-01-06 1:00 PM ET' in html
-    assert 'Last price update: 2026-01-06 12:05 PM ET' in html
+    assert 'Retained previous valuation' in client.get('/').text
+    for path in ('/', '/stats'):
+        assert 'Last updated: 2026-01-06 1:00 PM ET' in client.get(path).text
 
 
 def test_latest_price_update_compares_instants_and_handles_daylight_saving():
@@ -66,7 +65,7 @@ def test_latest_price_update_compares_instants_and_handles_daylight_saving():
         'VOO': {'received_at': '2026-07-03T14:15:00-04:00'},
         'QQQ': {'received_at': None},
     }
-    assert prepared_views.latest_price_update(quotes) == '2026-07-03 2:15 PM ET'
+    assert prepared_views.latest_update(quotes.values()) == '2026-07-03 2:15 PM ET'
 
 
 def test_split_banner_and_daily_comparison(ready):
@@ -238,6 +237,5 @@ def test_refresh_time_without_quote_receipts_includes_usable_updates(ready):
     assert result['results']['fixture']['status'] == 'incomplete'
     assert result['results']['fixture']['usable']
     html = ready.app.test_client().get('/').text
-    assert 'Last refresh: 2026-01-06 1:00 PM ET' in html
-    assert 'Latest quote date: 2026-01-06' in html
+    assert 'Last updated: 2026-01-06 1:00 PM ET' in html
     assert 'Pending dividend' in html

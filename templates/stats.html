@@ -14,7 +14,7 @@
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
 .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.75rem 1.5rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; }
 .header h1 { font-size: 1.25rem; font-weight: 600; }
-.header-right { display: flex; align-items: center; gap: 1rem; font-size: 0.85rem; color: var(--muted); }
+.header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; font-size: 0.85rem; color: var(--muted); }
 select { background: var(--surface2); color: var(--text); border: 1px solid var(--border); padding: 0.4rem 0.75rem; border-radius: 6px; font-size: 0.9rem; }
 .nav-link { color: var(--muted); text-decoration: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.65rem; }
 .nav-link:hover { color: var(--text); border-color: var(--accent); }
@@ -54,6 +54,7 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
             </select>
         </form>
         <a class="nav-link" href="/?portfolio={{ portfolio_id }}">Dashboard</a>
+        {% include "_freshness.html" %}
         {% endif %}
     </div>
 </div>
