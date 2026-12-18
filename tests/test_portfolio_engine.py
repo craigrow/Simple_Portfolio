@@ -1830,6 +1830,7 @@ class TestBaseballStats:
 
         assert stats["integrity"]["ok"] is True
         assert stats["batting_average"] == 1.0
+        assert stats["cash"]["slugging_percentage"] == 3.0
         assert stats["slugging_percentage"] == 10.5
         assert stats["slugging_buckets"] == [
             {"bases": 6, "count": 1, "tickers": {"MSFT": 1}},

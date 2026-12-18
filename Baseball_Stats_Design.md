@@ -28,7 +28,13 @@ or show both benchmark comparisons side by side.
 
 ## Metrics
 
-### Batting Average
+### Cash basis
+
+The first column shows cash batting average above cash slugging. Include dividends in each pick’s ending value. A gain is a hit, a loss is an out, and a break-even pick is a tie excluded from both averages. Cash slugging counts non-tied picks, with zero bases for a loss and one base per whole multiple of cost for a gain. A pick worth double its cost earns two bases. Missing benchmark quotes do not affect cash scoring.
+
+The second column shows the two market measures below. Each slugging card lists its own ticker counts. Daily Win Percentage occupies the third column.
+
+### Market Batting Average
 
 Batting average answers:
 
@@ -61,7 +67,7 @@ Ties should be excluded from the denominator:
 wins / (wins + losses)
 ```
 
-### Slugging Percentage
+### Market Slugging Percentage
 
 Compare the pick’s percentage return with VOO over the same holding period, including dividends on both sides. Exclude ties and unavailable comparisons from both batting and slugging.
 

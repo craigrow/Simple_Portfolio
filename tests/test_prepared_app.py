@@ -192,3 +192,30 @@ def test_slugging_without_a_positive_market_return(ready, actual, market, expect
         VOO=dict(total_return_value=market))
     stats = prepared_views.stats(state, None)['stats']
     assert stats['slugging_percentage'] == stats['batting_average'] == expected
+
+
+def test_cash_and_market_columns_score_the_same_picks_independently(ready):
+    from copy import deepcopy
+
+    state = deepcopy(runtime.read())
+    state['portfolios']['fixture']['snapshot']['decisions'] = [
+        dict(ticker=ticker, original_investment=100, actual=dict(total_return_value=value),
+             VOO=dict(total_return_value=market))
+        for ticker, value, market in [
+            ('XYZ', 200, 250), ('XYZ', 299.99, 300), ('LOSS', 95, 90),
+            ('EVEN', 100, 105), ('ABC', 300, None), ('DEF', 100.01, 100.01),
+        ]
+    ]
+    stats = prepared_views.stats(state, None)['stats']
+    cash = stats['cash']
+    assert cash['batting_average'] == 0.8
+    assert cash['counts']['transaction_ties'] == 1
+    assert cash['slugging_percentage'] == 1.6
+    assert stats['batting_average'] == stats['slugging_percentage'] == 0.25
+    runtime.save(state)
+    html = ready.app.test_client().get('/stats').text
+    first, rest = html.split('Batting Average vs. VOO')
+    second, _ = rest.split('Daily Win Percentage')
+    assert 'Batting Average (Cash Basis)' in first and 'Slugging Percentage (Cash Basis)' in first
+    assert 'XYZ (2)' in first and 'LOSS' not in first
+    assert 'Slugging Percentage vs. VOO' in second and 'LOSS' in second and 'XYZ' not in second

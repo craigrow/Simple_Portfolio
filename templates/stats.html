@@ -23,6 +23,7 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
 .section-title h2 { font-size: 1.4rem; margin-bottom: 0.25rem; }
 .section-title p { color: var(--muted); }
 .cards { display: grid; align-items: start; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+.stat-column { display: grid; gap: 1rem; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
 .card-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; }
 .card-value { font-size: 2rem; font-weight: 700; }
@@ -74,34 +75,38 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
     <div class="warning">{{ stats.integrity.message }}</div>
     {% elif stats %}
     <div class="cards">
-        <div class="card">
-            <div class="card-label">Batting Average</div>
-            <div class="card-value">
-                {% if stats.batting_average is not none %}{{ "{:.3f}".format(stats.batting_average) }}{% else %}--{% endif %}
+        {% for basis, score in [("(Cash Basis)", stats.cash), ("vs. " ~ stats.benchmark, stats)] %}
+        <section class="stat-column" aria-label="{{ basis }}">
+            <div class="card">
+                <div class="card-label">Batting Average {{ basis }}</div>
+                <div class="card-value">{{ "{:.3f}".format(score.batting_average) if score.batting_average is not none else "--" }}</div>
+                <div class="card-sub">{{ score.counts.transaction_wins }} wins, {{ score.counts.transaction_losses }} losses, {{ score.counts.transaction_ties }} ties</div>
+                <div class="card-sub">{{ "Picks that made money, including dividends." if loop.first else "Picks that beat " ~ stats.benchmark ~ ", including dividends." }}</div>
             </div>
-            <div class="card-sub">{{ stats.counts.transaction_wins }} wins, {{ stats.counts.transaction_losses }} losses, {{ stats.counts.transaction_ties }} ties</div>
-            <div class="card-sub">Transactions beating VOO, including dividends.</div>
-        </div>
-        <div class="card">
-            <div class="card-label">Slugging Percentage</div>
-            <div class="card-value">
-                {% if stats.slugging_percentage is not none %}{{ "{:.3f}".format(stats.slugging_percentage) }}{% else %}--{% endif %}
-            </div>
-            <div class="card-sub">{{ stats.counts.slugging_bases }} bases across {{ stats.counts.slugging_transactions }} non-tied picks</div>
-            <div class="card-sub">Beat VOO to earn one base. Earn two for twice its return, three for triple, and so on. If VOO is flat or down, a win earns one base. Both returns include dividends.</div>
-            {% if stats.slugging_buckets %}
-            <div class="bagger-list">
-                {% for bucket in stats.slugging_buckets %}
-                <div class="bagger-row">
-                    <span class="bagger-label">{{ bucket.bases }}-baggers</span>
-                    ({% for ticker, count in bucket.tickers.items() -%}
-                        <span class="bagger-ticker">{{ ticker }}{% if count > 1 %} ({{ count }}){% endif %}</span>{{ ", " if not loop.last }}
-                    {%- endfor %})
+            <div class="card">
+                <div class="card-label">Slugging Percentage {{ basis }}</div>
+                <div class="card-value">{{ "{:.3f}".format(score.slugging_percentage) if score.slugging_percentage is not none else "--" }}</div>
+                <div class="card-sub">{{ score.counts.slugging_bases }} bases across {{ score.counts.slugging_transactions }} non-tied picks</div>
+                {% if loop.first %}
+                <div class="card-sub">A profit earns one base. Doubling your investment earns two, tripling earns three, and so on. Dividends count.</div>
+                {% else %}
+                <div class="card-sub">Beat {{ stats.benchmark }} to earn one base. Twice its return earns two, triple earns three, and so on. If {{ stats.benchmark }} is flat or down, a win earns one base.</div>
+                {% endif %}
+                {% if score.slugging_buckets %}
+                <div class="bagger-list">
+                    {% for bucket in score.slugging_buckets %}
+                    <div class="bagger-row">
+                        <span class="bagger-label">{{ bucket.bases }}-baggers</span>
+                        ({% for ticker, count in bucket.tickers.items() -%}
+                            <span class="bagger-ticker">{{ ticker }}{% if count > 1 %} ({{ count }}){% endif %}</span>{{ ", " if not loop.last }}
+                        {%- endfor %})
+                    </div>
+                    {% endfor %}
                 </div>
-                {% endfor %}
+                {% endif %}
             </div>
-            {% endif %}
-        </div>
+        </section>
+        {% endfor %}
         <div class="card">
             <div class="card-label">Daily Win Percentage</div>
             <div class="card-value">

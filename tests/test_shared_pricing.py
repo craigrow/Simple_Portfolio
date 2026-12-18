@@ -260,6 +260,8 @@ def test_static_manual_update_then_outage_preserves_snapshot_and_provenance(path
 def test_missing_benchmark_excludes_picks_from_batting_and_slugging(paths):
     pd.DataFrame([['2025-02-01','XYZ',80]],columns=['DATE','TICKER','PRICE']).to_csv(paths['manual_prices'],index=False)
     stats=engine.get_baseball_stats(paths)
+    assert stats['cash']['batting_average'] == 1.0
+    assert stats['cash']['slugging_percentage'] == 4.0
     assert stats['counts']['slugging_transactions'] == 0
     assert stats['slugging_percentage'] is None
     assert stats['batting_average'] is None

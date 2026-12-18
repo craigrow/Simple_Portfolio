@@ -191,6 +191,12 @@ class TestStatsRoute:
         stats = {
             "benchmark": "VOO",
             "batting_average": 1.0,
+            "cash": {
+                "batting_average": 0.5, "slugging_percentage": 0.5,
+                "counts": {"transaction_wins": 3, "transaction_losses": 3, "transaction_ties": 0,
+                           "slugging_bases": 3, "slugging_transactions": 6},
+                "slugging_buckets": [{"bases": 1, "tickers": {"AMZN": 3}}],
+            },
             "slugging_percentage": 3.0,
             "slugging_buckets": [
                 {"bases": 1, "count": 2, "tickers": {"MSFT": 1, "AAPL": 1}},

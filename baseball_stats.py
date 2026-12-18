@@ -1,4 +1,4 @@
-"""Benchmark-relative batting and slugging for prepared and local portfolios."""
+"""Cash and benchmark-relative batting and slugging for prepared and local portfolios."""
 from collections import Counter, defaultdict
 from decimal import Decimal
 
@@ -12,40 +12,55 @@ def add_decision_stats(stats, decisions):
     ))
 
 
-def add_pick_stats(stats, picks):
-    """Score the same comparable, non-tied purchases for both statistics."""
-    counts = defaultdict(Counter)
-    wins = losses = ties = bases = 0
-    for ticker, cost, value, market_cost, market_value in picks:
-        if value is None or market_value is None:
-            continue
-        cost, value, market_cost, market_value = (
-            Decimal(str(x)) for x in (cost, value, market_cost, market_value)
-        )
-        if cost <= 0 or market_cost <= 0:
-            continue
-        # Put both percentage returns over the same denominator without
-        # rounding either return at an exact multiple.
-        gain = (value - cost) * market_cost
-        market_gain = (market_value - market_cost) * cost
-        if gain == market_gain:
-            ties += 1
-        elif gain < market_gain:
-            losses += 1
-        else:
-            wins += 1
-            # A flat or falling market has no positive gain to multiply.
-            multiple = int(gain // market_gain) if market_gain > 0 else 1
-            bases += multiple
-            counts[multiple][ticker] += 1
+class Scorecard:
+    def __init__(self):
+        self.wins = self.losses = self.ties = self.bases = 0
+        self.tickers = defaultdict(Counter)
 
-    transactions = wins + losses
-    stats["batting_average"] = round(wins / transactions, 4) if transactions else None
-    stats["slugging_percentage"] = round(bases / transactions, 4) if transactions else None
-    stats["slugging_buckets"] = [
-        {"bases": n, "count": sum(tickers.values()), "tickers": dict(tickers.most_common())}
-        for n, tickers in sorted(counts.items())
-    ]
-    stats["counts"].update(transaction_wins=wins, transaction_losses=losses,
-                           transaction_ties=ties, slugging_bases=bases,
-                           slugging_transactions=transactions)
+    def record(self, ticker, result, target):
+        if result == target:
+            self.ties += 1
+        elif result < target:
+            self.losses += 1
+        else:
+            self.wins += 1
+            # A flat or falling market has no positive gain to multiply.
+            multiple = int(result // target) if target > 0 else 1
+            self.bases += multiple
+            self.tickers[multiple][ticker] += 1
+
+    def write(self, stats):
+        at_bats = self.wins + self.losses
+        stats["batting_average"] = round(self.wins / at_bats, 4) if at_bats else None
+        stats["slugging_percentage"] = round(self.bases / at_bats, 4) if at_bats else None
+        stats["slugging_buckets"] = [
+            {"bases": n, "count": sum(tickers.values()), "tickers": dict(tickers.most_common())}
+            for n, tickers in sorted(self.tickers.items())
+        ]
+        stats["counts"].update(transaction_wins=self.wins, transaction_losses=self.losses,
+                               transaction_ties=self.ties, slugging_bases=self.bases,
+                               slugging_transactions=at_bats)
+
+
+def add_pick_stats(stats, picks):
+    """Compare ending value to cost, and separately compare gains to the market."""
+    cash, market = Scorecard(), Scorecard()
+    for ticker, cost, value, market_cost, market_value in picks:
+        if value is None or cost is None:
+            continue
+        cost, value = Decimal(str(cost)), Decimal(str(value))
+        if cost <= 0:
+            continue
+        cash.record(ticker, value, cost)
+
+        if market_value is None or market_cost is None:
+            continue
+        market_cost, market_value = Decimal(str(market_cost)), Decimal(str(market_value))
+        if market_cost <= 0:
+            continue
+        # Compare percentage returns without rounding at an exact multiple.
+        market.record(ticker, (value - cost) * market_cost, (market_value - market_cost) * cost)
+
+    stats["cash"] = {"counts": {}}
+    cash.write(stats["cash"])
+    market.write(stats)

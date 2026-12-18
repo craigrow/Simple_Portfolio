@@ -1582,6 +1582,7 @@ def _cached_current_prices(paths, *portfolios):
 def _baseball_batting_and_slugging(paths, benchmark, main_df, benchmark_df):
     stats = _empty_baseball_stats(benchmark)
     if main_df.empty:
+        baseball_stats.add_pick_stats(stats, ())
         return stats
     if len(main_df) != len(benchmark_df):
         stats["integrity"] = {
@@ -1648,7 +1649,7 @@ def get_baseball_stats(paths, benchmark="VOO"):
         snapshot = build_accounting_snapshot(paths)
         stats = _empty_baseball_stats(benchmark)
         stats["pricing_note"] = (
-            "Batting and slugging exclude picks with missing benchmark prices."
+            "Market stats exclude picks with missing benchmark prices. Cash stats still include them."
             if snapshot["portfolio_benchmarks"][benchmark]["total_value"] is None else
             "Returns use dated valuations. Carried or static prices can smooth daily returns."
         )
