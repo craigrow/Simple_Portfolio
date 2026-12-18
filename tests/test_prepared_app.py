@@ -160,10 +160,12 @@ def test_slugging_counts_all_picks_and_groups_tickers_per_multiple(ready):
     runtime.save(state)
     html = ready.app.test_client().get('/stats').text
     text = ' '.join(re.sub('<[^>]+>', '', html).split())
-    assert '1-baggers (NVDA, XYZ) 2 picks' in text
-    assert '2-baggers (NVDA (2), AMZN, MSFT) 4 picks' in text
-    assert '3-baggers (NVDA) 1 pick' in text
-    assert '5-baggers (SHOP) 1 pick' in text
+    assert html.index('Slugging Percentage') < html.index('bagger-list"') < html.index('Daily Win Percentage')
+    assert not re.search(r'\b\d+ picks?\b', text)
+    assert '1-baggers (NVDA, XYZ)' in text
+    assert '2-baggers (NVDA (2), AMZN, MSFT)' in text
+    assert '3-baggers (NVDA)' in text
+    assert '5-baggers (SHOP)' in text
     assert '0-baggers' not in text
 
 

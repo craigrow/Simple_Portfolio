@@ -22,15 +22,15 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
 .section-title { margin-bottom: 1rem; }
 .section-title h2 { font-size: 1.4rem; margin-bottom: 0.25rem; }
 .section-title p { color: var(--muted); }
-.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+.cards { display: grid; align-items: start; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
 .card-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; }
 .card-value { font-size: 2rem; font-weight: 700; }
 .card-sub { font-size: 0.85rem; margin-top: 0.35rem; color: var(--muted); line-height: 1.35; }
-.bagger-row { display: grid; grid-template-columns: 1fr auto; gap: 1rem; padding: 0.7rem 0; border-top: 1px solid var(--surface2); }
+.bagger-row { padding: 0.7rem 0; border-top: 1px solid var(--surface2); }
 .bagger-row:last-child { padding-bottom: 0; }
 .bagger-ticker { white-space: nowrap; }
-.bagger-list { font-size: 0.9rem; color: var(--muted); line-height: 1.65; }
+.bagger-list { margin-top: 0.8rem; font-size: 0.85rem; color: var(--muted); line-height: 1.65; }
 .bagger-label { color: var(--text); font-weight: 600; }
 .warning { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.45); border-radius: 8px; padding: 1rem; color: #fecaca; margin-bottom: 1.5rem; }
 .empty { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; color: var(--muted); }
@@ -89,6 +89,18 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
             </div>
             <div class="card-sub">{{ stats.counts.slugging_bases }} bases across {{ stats.counts.slugging_transactions }} transactions</div>
             <div class="card-sub">A gain earns one base. Doubling earns two, tripling earns three, and so on. Returns include dividends.</div>
+            {% if stats.slugging_buckets %}
+            <div class="bagger-list">
+                {% for bucket in stats.slugging_buckets %}
+                <div class="bagger-row">
+                    <span class="bagger-label">{{ bucket.bases }}-baggers</span>
+                    ({% for ticker, count in bucket.tickers.items() -%}
+                        <span class="bagger-ticker">{{ ticker }}{% if count > 1 %} ({{ count }}){% endif %}</span>{{ ", " if not loop.last }}
+                    {%- endfor %})
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
         </div>
         <div class="card">
             <div class="card-label">Daily Win Percentage</div>
@@ -99,22 +111,6 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
             <div class="card-sub">Days beating VOO. {{ stats.daily_method|default('Previous-close daily change, excluding dividends.') }}</div>
         </div>
     </div>
-    {% if stats.slugging_buckets %}
-    <section class="card bagger-list">
-        <h3 class="card-label">Slugging by return multiple</h3>
-        {% for bucket in stats.slugging_buckets %}
-        <div class="bagger-row">
-            <div>
-                <span class="bagger-label">{{ bucket.bases }}-baggers</span>
-                ({% for ticker, count in bucket.tickers.items() -%}
-                    <span class="bagger-ticker">{{ ticker }}{% if count > 1 %} ({{ count }}){% endif %}</span>{{ ", " if not loop.last }}
-                {%- endfor %})
-            </div>
-            <span>{{ bucket.count }} pick{{ "s" if bucket.count != 1 }}</span>
-        </div>
-        {% endfor %}
-    </section>
-    {% endif %}
     {% else %}
     <div class="empty">Baseball stats are unavailable.</div>
     {% endif %}

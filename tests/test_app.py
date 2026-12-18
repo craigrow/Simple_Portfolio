@@ -222,7 +222,7 @@ class TestStatsRoute:
         assert b"4-baggers" in resp.data
         assert b"NVDA (2)" in resp.data
         assert b"TSLA" in resp.data and b"SHOP" in resp.data
-        assert b"4 picks" in resp.data
+        assert b"4 picks" not in resp.data
 
     def test_stats_route_catches_stats_errors(self, client):
         with patch.object(portfolio_engine, "get_baseball_stats", side_effect=RuntimeError("stats boom")):
