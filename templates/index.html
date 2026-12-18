@@ -15,7 +15,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
 
 .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.75rem 1.5rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; }
 .header h1 { font-size: 1.25rem; font-weight: 600; }
-.header-right { display: flex; align-items: center; gap: 1rem; font-size: 0.85rem; color: var(--muted); }
+.header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; font-size: 0.85rem; color: var(--muted); }
 .nav-link { color: var(--muted); text-decoration: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.65rem; }
 .nav-link:hover { color: var(--text); border-color: var(--accent); }
 .refresh-btn { background: var(--accent); color: white; border: none; padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
@@ -100,7 +100,14 @@ thead th:nth-child(2) { background: var(--surface2); z-index: 3; }
             </select>
         </form>
         {% endif %}
-        <span id="freshness">{% if last_updated %}{{ last_updated }}{% else %}Not refreshed yet{% endif %}</span>
+        <span id="freshness">
+            {% if latest_quote_date %}
+            Last price update: {{ last_updated or "Time not recorded" }}<br>
+            Latest quote date: {{ latest_quote_date }}
+            {% else %}
+            {{ last_updated or "Not refreshed yet" }}
+            {% endif %}
+        </span>
         <a class="nav-link" href="/stats?portfolio={{ portfolio_id }}">Stats</a>
         <span id="refresh-status"></span>
     </div>
@@ -152,7 +159,7 @@ thead th:nth-child(2) { background: var(--surface2); z-index: 3; }
             {% if accounting and accounting.portfolio_benchmarks.QQQ.estimated %}<div class="card-sub">Estimated using carried prices</div>{% endif %}
             {% if accounting %}<div class="card-sub">XIRR {% if accounting.portfolio_benchmarks.QQQ.xirr is not none %}{{ "{:.2f}".format(accounting.portfolio_benchmarks.QQQ.xirr * 100) }}%{% else %}—{% endif %}</div>{% endif %}
         </div>
-        {% if market_today or prepared_data_date %}
+        {% if market_today or latest_quote_date %}
         <div class="card">
             <div class="card-label">Today's Change</div>
             {% if market_today %}
@@ -168,7 +175,6 @@ thead th:nth-child(2) { background: var(--surface2); z-index: 3; }
         {% endif %}
     </div>
 
-    {% if prepared_data_date %}<p class="prepared-data-note">Validated history through {{ prepared_data_date }}. Current values use the latest received prices.</p>{% endif %}
     {% if history %}
     <div class="chart-area">
         <div class="range-bar">

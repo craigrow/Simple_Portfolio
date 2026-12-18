@@ -23,9 +23,41 @@ def test_pages_read_prepared_data_without_replay_or_historical_writes(ready):
     client=ready.app.test_client()
     assert client.get('/').status_code==200
     assert client.get('/stats').status_code==200
-    assert 'Validated history through 2026-01-05' in client.get('/').text
+    html = client.get('/').text
+    assert 'Validated history through' not in html
+    assert 'Latest quote date: 2026-01-05' in html
+    assert 'Last price update: Time not recorded' in html
     assert runtime.canonical(runtime.read())==before
     ready.init_data.main()
+
+
+def test_header_separates_quote_date_from_refresh_and_keeps_time_on_failure(ready):
+    def fetch(ticker, start, now):
+        result = response(ticker, start, now)
+        result['quote'].update(date='2026-01-05', basis_date='2026-01-05',
+                               received_at=now.isoformat())
+        return result
+
+    client = ready.app.test_client()
+    runtime.refresh(fetch, NOW)
+    html = client.get('/').text
+    assert 'Validated history through' not in html
+    assert 'Latest quote date: 2026-01-05' in html
+    assert 'Last price update: 2026-01-06 1:00 PM ET' in html
+
+    runtime.refresh(lambda *args: {'error': 'offline'}, NOW.replace(hour=19))
+    html = client.get('/').text
+    assert 'Retained previous valuation' in html
+    assert 'Last price update: 2026-01-06 1:00 PM ET' in html
+
+
+def test_latest_price_update_compares_instants_and_handles_daylight_saving():
+    quotes = {
+        'XYZ': {'received_at': '2026-07-03T18:00:00+00:00'},
+        'VOO': {'received_at': '2026-07-03T14:15:00-04:00'},
+        'QQQ': {'received_at': None},
+    }
+    assert prepared_views.latest_price_update(quotes) == '2026-07-03 2:15 PM ET'
 
 
 def test_split_banner_and_daily_comparison(ready):

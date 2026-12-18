@@ -1,6 +1,7 @@
 """Presentation of prepared state. No ledger, history, or provider access."""
 from copy import deepcopy
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import prepared_runtime as runtime
 import split_notices
 
@@ -61,6 +62,20 @@ def comparisons(p):
     return changes,(gains,losses,sorted(gains,key=lambda m:m['PCT'],reverse=True),sorted(losses,key=lambda m:m['PCT']))
 
 
+def latest_price_update(quotes):
+    """Only accepted quotes count. A failed refresh also advances state.last_refresh."""
+    latest = None
+    for quote in quotes.values():
+        try:
+            stamp = datetime.fromisoformat(quote.get('received_at') or '')
+        except (ValueError, TypeError):
+            continue
+        if stamp.tzinfo is not None and (latest is None or stamp > latest):
+            latest = stamp
+    if latest is not None:
+        return latest.astimezone(ZoneInfo('America/New_York')).strftime('%Y-%m-%d %-I:%M %p ET')
+
+
 def home(state,requested,decision_rows,holding_rows,now=None):
     now=now or datetime.now(timezone.utc)
     portfolios,pid,p=selected(state,requested)
@@ -74,14 +89,14 @@ def home(state,requested,decision_rows,holding_rows,now=None):
     result=dict(portfolios=portfolios,portfolio_id=pid,portfolio_name=p['name'],accounting=s,
                 accounting_error=None,decisions=decision_rows(s),portfolio_summary=holding_rows(s),
                 history=history,market_today=market,gainers=movers[0],losers=movers[1],pct_gainers=movers[2],pct_losers=movers[3],
-                last_updated=max(q['date'] for q in p['quotes'].values()),needs_refresh=due,auto_refresh=due,
+                latest_quote_date=max(q['date'] for q in p['quotes'].values()),
+                last_updated=latest_price_update(p['quotes']),needs_refresh=due,auto_refresh=due,
                 portfolio=[],shadow_voo=[],shadow_qqq=[],columns=[],shadow_columns=[],
                 portfolio_value=actual['total_value'],voo_value=voo['total_value'],qqq_value=qqq['total_value'],
                 portfolio_invested=actual['cumulative_contributions'],voo_invested=voo['cumulative_contributions'],qqq_invested=qqq['cumulative_contributions'],
                 portfolio_divs=sum(l['distributions'] for l in actual['lots']),
                 voo_divs=sum(e['amount'] for e in voo['events'] if e['type']=='DIVIDEND'),
-                qqq_divs=sum(e['amount'] for e in qqq['events'] if e['type']=='DIVIDEND'),
-                prepared_data_date=p['as_of'])
+                qqq_divs=sum(e['amount'] for e in qqq['events'] if e['type']=='DIVIDEND'))
     return result
 
 
