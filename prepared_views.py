@@ -63,6 +63,11 @@ def comparisons(p):
     return changes,(gains,losses,sorted(gains,key=lambda m:m['PCT'],reverse=True),sorted(losses,key=lambda m:m['PCT']))
 
 
+def eastern_timestamp(stamp):
+    if stamp is not None:
+        return stamp.astimezone(ZoneInfo('America/New_York')).strftime('%Y-%m-%d %-I:%M %p ET')
+
+
 def latest_price_update(quotes):
     """Only accepted quotes count. A failed refresh also advances state.last_refresh."""
     latest = None
@@ -73,8 +78,7 @@ def latest_price_update(quotes):
             continue
         if stamp.tzinfo is not None and (latest is None or stamp > latest):
             latest = stamp
-    if latest is not None:
-        return latest.astimezone(ZoneInfo('America/New_York')).strftime('%Y-%m-%d %-I:%M %p ET')
+    return eastern_timestamp(latest)
 
 
 def home(state,requested,decision_rows,holding_rows,now=None):
@@ -91,6 +95,7 @@ def home(state,requested,decision_rows,holding_rows,now=None):
                 accounting_error=None,decisions=decision_rows(s),portfolio_summary=holding_rows(s),
                 history=history,market_today=market,gainers=movers[0],losers=movers[1],pct_gainers=movers[2],pct_losers=movers[3],
                 latest_quote_date=max(q['date'] for q in p['quotes'].values()),
+                last_refresh=eastern_timestamp(datetime.fromisoformat(p['refreshed_at'])) if p.get('refreshed_at') else None,
                 last_updated=latest_price_update(p['quotes']),needs_refresh=due,auto_refresh=due,
                 portfolio=[],shadow_voo=[],shadow_qqq=[],columns=[],shadow_columns=[],
                 portfolio_value=actual['total_value'],voo_value=voo['total_value'],qqq_value=qqq['total_value'],
@@ -106,9 +111,8 @@ def stats(state,requested):
     historical=p.get('historical_stats',{})
     dw=historical.get('daily_wins',0);dl=historical.get('daily_losses',0);dt=historical.get('daily_ties',0)
     result=dict(benchmark='VOO',
-                daily_method='Changes in prepared portfolio value, including cash flows.',
                 daily_win_percentage=round(dw/(dw+dl),4) if dw+dl else None,
                 counts=dict(daily_wins=dw,daily_losses=dl,daily_ties=dt),
-                integrity=dict(ok=True,message=None),pricing_note='Historical daily statistics through '+p['as_of']+'. Current decision returns use the latest received prices.')
+                integrity=dict(ok=True,message=None))
     baseball_stats.add_decision_stats(result, p['snapshot']['decisions'])
     return dict(portfolios=portfolios,portfolio_id=pid,portfolio_name=p['name'],stats=result,stats_error=None)

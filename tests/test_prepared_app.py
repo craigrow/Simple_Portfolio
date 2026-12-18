@@ -26,7 +26,14 @@ def test_pages_read_prepared_data_without_replay_or_historical_writes(ready):
     html = client.get('/').text
     assert 'Validated history through' not in html
     assert 'Latest quote date: 2026-01-05' in html
-    assert 'Last price update: Time not recorded' in html
+    assert 'Last refresh: Not recorded' in html
+    stats = client.get('/stats').text
+    for page in (html, stats):
+        assert 'Historical daily statistics through' not in page
+        assert 'latest received prices' not in page
+    for explanation in ('Picks that made money', 'Picks that beat', 'A profit earns',
+                        'to earn one base', 'Days beating VOO', 'Changes in prepared portfolio'):
+        assert explanation not in stats
     assert runtime.canonical(runtime.read())==before
     ready.init_data.main()
 
@@ -35,7 +42,7 @@ def test_header_separates_quote_date_from_refresh_and_keeps_time_on_failure(read
     def fetch(ticker, start, now):
         result = response(ticker, start, now)
         result['quote'].update(date='2026-01-05', basis_date='2026-01-05',
-                               received_at=now.isoformat())
+                               received_at=now.replace(minute=5, hour=17).isoformat())
         return result
 
     client = ready.app.test_client()
@@ -43,12 +50,14 @@ def test_header_separates_quote_date_from_refresh_and_keeps_time_on_failure(read
     html = client.get('/').text
     assert 'Validated history through' not in html
     assert 'Latest quote date: 2026-01-05' in html
-    assert 'Last price update: 2026-01-06 1:00 PM ET' in html
+    assert 'Last refresh: 2026-01-06 1:00 PM ET' in html
+    assert 'Last price update: 2026-01-06 12:05 PM ET' in html
 
     runtime.refresh(lambda *args: {'error': 'offline'}, NOW.replace(hour=19))
     html = client.get('/').text
     assert 'Retained previous valuation' in html
-    assert 'Last price update: 2026-01-06 1:00 PM ET' in html
+    assert 'Last refresh: 2026-01-06 1:00 PM ET' in html
+    assert 'Last price update: 2026-01-06 12:05 PM ET' in html
 
 
 def test_latest_price_update_compares_instants_and_handles_daylight_saving():
@@ -219,3 +228,16 @@ def test_cash_and_market_columns_score_the_same_picks_independently(ready):
     assert 'Batting Average (Cash Basis)' in first and 'Slugging Percentage (Cash Basis)' in first
     assert 'XYZ (2)' in first and 'LOSS' not in first
     assert 'Slugging Percentage vs. VOO' in second and 'LOSS' in second and 'XYZ' not in second
+
+
+def test_refresh_time_without_quote_receipts_includes_usable_updates(ready):
+    def fetch(ticker, start, now):
+        return dict(response(ticker, start, now), warnings=['Pending dividend'])
+
+    result = runtime.refresh(fetch, NOW)
+    assert result['results']['fixture']['status'] == 'incomplete'
+    assert result['results']['fixture']['usable']
+    html = ready.app.test_client().get('/').text
+    assert 'Last refresh: 2026-01-06 1:00 PM ET' in html
+    assert 'Latest quote date: 2026-01-06' in html
+    assert 'Pending dividend' in html

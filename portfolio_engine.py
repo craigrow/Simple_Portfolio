@@ -1648,11 +1648,8 @@ def get_baseball_stats(paths, benchmark="VOO"):
     if not source.empty and "ACTION" in source.columns:
         snapshot = build_accounting_snapshot(paths)
         stats = _empty_baseball_stats(benchmark)
-        stats["pricing_note"] = (
-            "Market stats exclude picks with missing benchmark prices. Cash stats still include them."
-            if snapshot["portfolio_benchmarks"][benchmark]["total_value"] is None else
-            "Returns use dated valuations. Carried or static prices can smooth daily returns."
-        )
+        if snapshot["portfolio_benchmarks"][benchmark]["total_value"] is None:
+            stats["pricing_warning"] = f"Missing {benchmark} prices. Some market comparisons are unavailable."
         baseball_stats.add_decision_stats(stats, snapshot["decisions"])
         history = get_cached_daily_values(paths)
         if history:

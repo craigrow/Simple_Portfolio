@@ -102,7 +102,8 @@ thead th:nth-child(2) { background: var(--surface2); z-index: 3; }
         {% endif %}
         <span id="freshness">
             {% if latest_quote_date %}
-            Last price update: {{ last_updated or "Time not recorded" }}<br>
+            Last refresh: {{ last_refresh or "Not recorded" }}<br>
+            {% if last_updated and last_updated != last_refresh %}Last price update: {{ last_updated }}<br>{% endif %}
             Latest quote date: {{ latest_quote_date }}
             {% else %}
             {{ last_updated or "Not refreshed yet" }}

@@ -21,7 +21,6 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
 .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
 .section-title { margin-bottom: 1rem; }
 .section-title h2 { font-size: 1.4rem; margin-bottom: 0.25rem; }
-.section-title p { color: var(--muted); }
 .cards { display: grid; align-items: start; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
 .stat-column { display: grid; gap: 1rem; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
@@ -60,15 +59,14 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
 </div>
 
 <div class="container">
-    {% if stats and stats.pricing_note %}<p style="color:var(--muted);margin-bottom:1rem;">{{ stats.pricing_note }}</p>{% endif %}
     {% if not portfolios %}
     <div class="empty">No portfolios found.</div>
     {% else %}
     <div class="section-title">
         <h2>{{ portfolio_name }}</h2>
-        <p>Baseball stats</p>
     </div>
 
+    {% if stats and stats.pricing_warning %}<div class="warning">{{ stats.pricing_warning }}</div>{% endif %}
     {% if stats_error %}
     <div class="warning">Baseball stats are unavailable: {{ stats_error }}</div>
     {% elif stats and not stats.integrity.ok %}
@@ -81,17 +79,11 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
                 <div class="card-label">Batting Average {{ basis }}</div>
                 <div class="card-value">{{ "{:.3f}".format(score.batting_average) if score.batting_average is not none else "--" }}</div>
                 <div class="card-sub">{{ score.counts.transaction_wins }} wins, {{ score.counts.transaction_losses }} losses, {{ score.counts.transaction_ties }} ties</div>
-                <div class="card-sub">{{ "Picks that made money, including dividends." if loop.first else "Picks that beat " ~ stats.benchmark ~ ", including dividends." }}</div>
             </div>
             <div class="card">
                 <div class="card-label">Slugging Percentage {{ basis }}</div>
                 <div class="card-value">{{ "{:.3f}".format(score.slugging_percentage) if score.slugging_percentage is not none else "--" }}</div>
                 <div class="card-sub">{{ score.counts.slugging_bases }} bases across {{ score.counts.slugging_transactions }} non-tied picks</div>
-                {% if loop.first %}
-                <div class="card-sub">A profit earns one base. Doubling your investment earns two, tripling earns three, and so on. Dividends count.</div>
-                {% else %}
-                <div class="card-sub">Beat {{ stats.benchmark }} to earn one base. Twice its return earns two, triple earns three, and so on. If {{ stats.benchmark }} is flat or down, a win earns one base.</div>
-                {% endif %}
                 {% if score.slugging_buckets %}
                 <div class="bagger-list">
                     {% for bucket in score.slugging_buckets %}
@@ -113,7 +105,6 @@ select { background: var(--surface2); color: var(--text); border: 1px solid var(
                 {% if stats.daily_win_percentage is not none %}{{ "{:.1f}%".format(stats.daily_win_percentage * 100) }}{% else %}--{% endif %}
             </div>
             <div class="card-sub">{{ stats.counts.daily_wins }} wins, {{ stats.counts.daily_losses }} losses, {{ stats.counts.daily_ties }} ties</div>
-            <div class="card-sub">Days beating VOO. {{ stats.daily_method|default('Previous-close daily change, excluding dividends.') }}</div>
         </div>
     </div>
     {% else %}

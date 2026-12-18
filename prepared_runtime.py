@@ -379,6 +379,7 @@ def publish(release, now=None):
                     quote['basis_date'] = max(quote['basis_date'],package['as_of'])
                     package['quotes'][ticker] = quote
                 package['last_checked'] = old['last_checked']
+                package['refreshed_at'] = old.get('refreshed_at')
             value(package, max([package['as_of']]+[e['date'] for e in package['events'].values()]+[q['date'] for q in package['quotes'].values()]))
             state['portfolios'][pid] = package
         if previous:
@@ -388,6 +389,7 @@ def publish(release, now=None):
 
 
 def refresh(fetch=None, now=None):
+    fixed_time = now
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(ZoneInfo('America/New_York')).date()
     if fetch is None:
@@ -496,8 +498,10 @@ def refresh(fetch=None, now=None):
                         warnings.append(ticker+': retained quote from '+quote['date']+'.')
                 package['warning'] = ' '.join(sorted(set(warnings)))
                 package['last_checked'] = today.isoformat()
+                # Only committed valuations advance the portfolio's refresh time.
+                package['refreshed_at'] = (fixed_time or datetime.now(timezone.utc)).isoformat()
                 state['portfolios'][pid] = package
-                results[pid] = {'status':'incomplete' if warnings else 'ok','message':package['warning']}
+                results[pid] = {'status':'incomplete' if warnings else 'ok', 'usable':True, 'message':package['warning']}
             except Exception as exc:
                 # No partially applied split/dividend/quote escapes this candidate.
                 original['warning'] = 'Retained previous valuation. '+str(exc)
