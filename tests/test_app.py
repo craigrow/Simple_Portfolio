@@ -191,18 +191,18 @@ class TestStatsRoute:
         stats = {
             "benchmark": "VOO",
             "batting_average": 1.0,
-            "slugging_percentage": 2.0,
+            "slugging_percentage": 3.0,
             "slugging_buckets": [
-                {"bases": 1, "count": 2, "tickers": ["MSFT", "AAPL"]},
-                {"bases": 4, "count": 4, "tickers": ["NVDA", "TSLA", "SHOP", "MELI"]},
+                {"bases": 1, "count": 2, "tickers": {"MSFT": 1, "AAPL": 1}},
+                {"bases": 4, "count": 4, "tickers": {"NVDA": 2, "TSLA": 1, "SHOP": 1}},
             ],
             "daily_win_percentage": 0.5,
             "counts": {
-                "transaction_wins": 2,
+                "transaction_wins": 6,
                 "transaction_losses": 0,
                 "transaction_ties": 0,
-                "slugging_bases": 4,
-                "slugging_transactions": 2,
+                "slugging_bases": 18,
+                "slugging_transactions": 6,
                 "daily_wins": 1,
                 "daily_losses": 1,
                 "daily_ties": 0,
@@ -218,9 +218,11 @@ class TestStatsRoute:
         assert b"Batting Average" in resp.data
         assert b"1.000" in resp.data
         assert b"1-baggers" in resp.data
-        assert b"MSFT, AAPL" in resp.data
+        assert b"MSFT" in resp.data and b"AAPL" in resp.data
         assert b"4-baggers" in resp.data
-        assert b"NVDA" not in resp.data
+        assert b"NVDA (2)" in resp.data
+        assert b"TSLA" in resp.data and b"SHOP" in resp.data
+        assert b"4 picks" in resp.data
 
     def test_stats_route_catches_stats_errors(self, client):
         with patch.object(portfolio_engine, "get_baseball_stats", side_effect=RuntimeError("stats boom")):

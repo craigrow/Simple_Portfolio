@@ -1830,13 +1830,13 @@ class TestBaseballStats:
 
         assert stats["integrity"]["ok"] is True
         assert stats["batting_average"] == 1.0
-        assert stats["slugging_percentage"] == 2.0
+        assert stats["slugging_percentage"] == 3.0
         assert stats["slugging_buckets"] == [
-            {"bases": 1, "count": 1, "tickers": ["MSFT"]},
-            {"bases": 3, "count": 1, "tickers": ["AAPL"]},
+            {"bases": 2, "count": 1, "tickers": {"MSFT": 1}},
+            {"bases": 4, "count": 1, "tickers": {"AAPL": 1}},
         ]
         assert stats["counts"]["transaction_wins"] == 2
-        assert stats["counts"]["slugging_bases"] == 4
+        assert stats["counts"]["slugging_bases"] == 6
 
     def test_batting_average_excludes_ties(self):
         self._write_processed(_paths()["portfolio"], [

@@ -77,13 +77,13 @@ Base scoring:
 
 | Multiple | Bases |
 |---|---:|
-| `< 2x` | 0 |
-| `>= 2x and < 3x` | 1 |
-| `>= 3x and < 4x` | 2 |
-| `>= 4x and < 5x` | 3 |
-| `>= 5x and < 6x` | 4 |
-| `>= 6x and < 7x` | 5 |
-| Continue pattern | `floor(multiple) - 1` |
+| `<= 1x` | 0 |
+| `> 1x and < 2x` | 1 |
+| `>= 2x and < 3x` | 2 |
+| `>= 3x and < 4x` | 3 |
+| Continue pattern | `floor(multiple)` |
+
+List every ticker in each positive category. Count repeated picks within that category only, as in **2-baggers (NVDA (2), AMZN)**.
 
 Formula:
 
@@ -273,7 +273,7 @@ For each main transaction:
 ```text
 total_return_value = current_value + total_dividends
 multiple = total_return_value / total_value
-bases = max(0, floor(multiple) - 1)
+bases = floor(multiple) if multiple > 1 else 0
 ```
 
 Return:

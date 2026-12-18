@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+import baseball_stats
 import prepared_runtime as runtime
 import split_notices
 
@@ -102,24 +103,18 @@ def home(state,requested,decision_rows,holding_rows,now=None):
 
 def stats(state,requested):
     portfolios,pid,p=selected(state,requested)
-    wins=losses=ties=bases=0; buckets={}
+    wins=losses=ties=0
     decisions=p['snapshot']['decisions']
     for d in decisions:
         actual=d['actual']['total_return_value'];benchmark=d['VOO']['total_return_value']
         wins+=actual>benchmark;losses+=actual<benchmark;ties+=actual==benchmark
-        n=max(0,int(actual/d['original_investment'])-1)
-        bases+=n
-        if n:
-            bucket=buckets.setdefault(n,dict(bases=n,count=0,tickers=[]));bucket['count']+=1
-            if d['ticker'] not in bucket['tickers']:bucket['tickers'].append(d['ticker'])
     historical=p.get('historical_stats',{})
     dw=historical.get('daily_wins',0);dl=historical.get('daily_losses',0);dt=historical.get('daily_ties',0)
     result=dict(benchmark='VOO',batting_average=round(wins/(wins+losses),4) if wins+losses else None,
                 daily_method='Changes in prepared portfolio value, including cash flows.',
-                slugging_percentage=round(bases/len(decisions),4) if decisions else None,
-                slugging_buckets=[buckets[n] for n in sorted(buckets)],
                 daily_win_percentage=round(dw/(dw+dl),4) if dw+dl else None,
                 counts=dict(transaction_wins=wins,transaction_losses=losses,transaction_ties=ties,
-                            slugging_bases=bases,slugging_transactions=len(decisions),daily_wins=dw,daily_losses=dl,daily_ties=dt),
+                            daily_wins=dw,daily_losses=dl,daily_ties=dt),
                 integrity=dict(ok=True,message=None),pricing_note='Historical daily statistics through '+p['as_of']+'. Current decision returns use the latest received prices.')
+    baseball_stats.add_decision_slugging(result, decisions)
     return dict(portfolios=portfolios,portfolio_id=pid,portfolio_name=p['name'],stats=result,stats_error=None)

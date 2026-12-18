@@ -1,3 +1,4 @@
+import baseball_stats
 import pricing_sources
 import prepared_runtime
 import split_history
@@ -1599,8 +1600,6 @@ def _baseball_batting_and_slugging(paths, benchmark, main_df, benchmark_df):
     benchmark_enriched, _, _ = enrich_portfolio(benchmark_df, splits_df, dividends_df, current_prices)
 
     wins = losses = ties = 0
-    bases = 0
-    bucket_map = {}
     for idx in range(len(main_enriched)):
         main_return = float(main_enriched.iloc[idx]["TOTAL_RETURN"]) - float(main_enriched.iloc[idx]["TOTAL_VALUE"])
         benchmark_return = float(benchmark_enriched.iloc[idx]["TOTAL_RETURN"]) - float(benchmark_enriched.iloc[idx]["TOTAL_VALUE"])
@@ -1611,28 +1610,15 @@ def _baseball_batting_and_slugging(paths, benchmark, main_df, benchmark_df):
         else:
             ties += 1
 
-        invested = float(main_enriched.iloc[idx]["TOTAL_VALUE"])
-        if invested > 0:
-            multiple = float(main_enriched.iloc[idx]["TOTAL_RETURN"]) / invested
-            row_bases = max(0, int(multiple) - 1)
-            bases += row_bases
-            if row_bases > 0:
-                bucket = bucket_map.setdefault(row_bases, {"bases": row_bases, "count": 0, "tickers": []})
-                bucket["count"] += 1
-                ticker = str(main_enriched.iloc[idx]["TICKER"])
-                if ticker not in bucket["tickers"]:
-                    bucket["tickers"].append(ticker)
-
+    baseball_stats.add_slugging(stats, zip(
+        main_enriched["TICKER"], main_enriched["TOTAL_VALUE"], main_enriched["TOTAL_RETURN"]
+    ))
     denominator = wins + losses
     stats["batting_average"] = round(wins / denominator, 4) if denominator else None
-    stats["slugging_percentage"] = round(bases / len(main_enriched), 4) if len(main_enriched) else None
-    stats["slugging_buckets"] = [bucket_map[key] for key in sorted(bucket_map)]
     stats["counts"].update({
         "transaction_wins": wins,
         "transaction_losses": losses,
         "transaction_ties": ties,
-        "slugging_bases": bases,
-        "slugging_transactions": len(main_enriched),
     })
     return stats
 
@@ -1683,21 +1669,10 @@ def get_baseball_stats(paths, benchmark="VOO"):
             if snapshot["portfolio_benchmarks"][benchmark]["total_value"] is None else
             "Returns use dated valuations. Carried or static prices can smooth daily returns."
         )
-        wins = losses = ties = bases = 0
-        bucket_map = {}
+        baseball_stats.add_decision_slugging(stats, snapshot["decisions"])
+        wins = losses = ties = 0
         for decision in snapshot["decisions"]:
             actual_value = float(decision["actual"]["total_return_value"])
-            invested = float(decision["original_investment"])
-            if invested > 0:
-                row_bases = max(0, int(actual_value / invested) - 1)
-                bases += row_bases
-                if row_bases:
-                    bucket = bucket_map.setdefault(
-                        row_bases, {"bases": row_bases, "count": 0, "tickers": []}
-                    )
-                    bucket["count"] += 1
-                    if decision["ticker"] not in bucket["tickers"]:
-                        bucket["tickers"].append(decision["ticker"])
             if decision[benchmark]["total_return_value"] is None:
                 continue
             benchmark_value = float(decision[benchmark]["total_return_value"])
@@ -1709,14 +1684,10 @@ def get_baseball_stats(paths, benchmark="VOO"):
                 ties += 1
         denominator = wins + losses
         stats["batting_average"] = round(wins / denominator, 4) if denominator else None
-        stats["slugging_percentage"] = round(bases / len(snapshot["decisions"]), 4) if snapshot["decisions"] else None
-        stats["slugging_buckets"] = [bucket_map[key] for key in sorted(bucket_map)]
         stats["counts"].update({
             "transaction_wins": wins,
             "transaction_losses": losses,
             "transaction_ties": ties,
-            "slugging_bases": bases,
-            "slugging_transactions": len(snapshot["decisions"]),
         })
         history = get_cached_daily_values(paths)
         if history:

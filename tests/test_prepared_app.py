@@ -135,3 +135,43 @@ def test_daily_change_rejects_stale_or_misaligned_sessions(ready,field):
     html=ready.app.test_client().get('/').text
     assert "Today's Change" in html
     assert 'Awaiting comparable current and previous-close prices.' in html
+
+
+def test_slugging_counts_all_picks_and_groups_tickers_per_multiple(ready):
+    import re
+    from copy import deepcopy
+
+    state = deepcopy(runtime.read())
+    picks = [
+        ('LOSS', 99), ('EVEN', 100), ('NVDA', 100.01), ('XYZ', 199.99),
+        ('AMZN', 200), ('NVDA', 225), ('NVDA', 299.99), ('MSFT', 250),
+        ('NVDA', 300), ('SHOP', 501),
+    ]
+    state['portfolios']['fixture']['snapshot']['decisions'] = [
+        dict(ticker=ticker, original_investment=100, actual=dict(total_return_value=value),
+             VOO=dict(total_return_value=200))
+        for ticker, value in picks
+    ]
+    stats = prepared_views.stats(state, None)['stats']
+    assert stats['counts']['slugging_transactions'] == 10
+    assert stats['counts']['slugging_bases'] == 18
+    assert stats['slugging_percentage'] == 1.8
+    assert stats['batting_average'] == round(5 / 9, 4)
+    runtime.save(state)
+    html = ready.app.test_client().get('/stats').text
+    text = ' '.join(re.sub('<[^>]+>', '', html).split())
+    assert '1-baggers (NVDA, XYZ) 2 picks' in text
+    assert '2-baggers (NVDA (2), AMZN, MSFT) 4 picks' in text
+    assert '3-baggers (NVDA) 1 pick' in text
+    assert '5-baggers (SHOP) 1 pick' in text
+    assert '0-baggers' not in text
+
+
+def test_slugging_preserves_exact_decimal_multiples(ready):
+    from copy import deepcopy
+
+    state = deepcopy(runtime.read())
+    # 0.30 / 0.10 falls just below three with binary float division.
+    state['portfolios']['fixture']['snapshot']['decisions'][0].update(
+        original_investment=0.10, actual=dict(total_return_value=0.30))
+    assert prepared_views.stats(state, None)['stats']['slugging_percentage'] == 3.0
