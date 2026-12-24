@@ -137,11 +137,22 @@ def test_unknown_payment_date_does_not_credit_cash(active):
         r=response(t,s,n)
         if t=='XYZ':r['pending_dividends']=[dict(type='dividend',ticker=t,ex_date='2026-01-06',amount='2')]
         return r
-    assert runtime.refresh(fetch,NOW)['status']=='incomplete'
-    assert package()['snapshot']['actual']['cash']==0
-    assert 'payment date unavailable' in package()['warning']
-    runtime.refresh(response,NOW+timedelta(days=1))
-    assert 'payment date unavailable' in package()['warning']
+    for day, provider in enumerate((fetch, response)):
+        assert runtime.refresh(provider,NOW+timedelta(days=day))['status']=='ok'
+        assert package()['warning']==''
+        assert len(package()['pending_dividends'])==1
+        assert package()['snapshot']['actual']['cash']==0
+
+    def calendar(t,s,n):
+        r=response(t,s,n)
+        if t=='XYZ':
+            r['payment']={'ex_date':'2026-01-06','date':'2026-01-08'}
+        return r
+
+    for day in (2,3):
+        assert runtime.refresh(calendar,NOW+timedelta(days=day))['status']=='ok'
+        assert not package()['pending_dividends']
+        assert package()['snapshot']['actual']['cash']==20
 
 
 def test_provisional_future_amount_does_not_become_cash_when_date_arrives(active):

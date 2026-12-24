@@ -489,7 +489,8 @@ def refresh(fetch=None, now=None):
                     if event_key(dividend) in applied:
                         del package['pending_dividends'][key]
                     elif not package['payments'].get(key):
-                        warnings.append(dividend['ticker']+': dividend payment date unavailable; cash not credited.')
+                        # Keep the entitlement pending until a later calendar match.
+                        continue
                     elif (dividend.get('amount_confirmed') is False
                           and package['payments'][key]<=today.isoformat()):
                         warnings.append(dividend['ticker']+': dividend amount awaiting offline confirmation; cash not credited.')
